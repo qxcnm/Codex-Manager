@@ -190,6 +190,7 @@ test("paged payloads load on demand and copy the full captured stage", async ({ 
   const note = "x".repeat(65_537);
   const field = JSON.stringify(note);
   const requests: Record<string, unknown>[] = [];
+  const nextWindow = Promise.withResolvers<void>();
   let copied = "";
   await page.exposeFunction("captureRequestCopy", (text: string) => { copied = text; });
   await page.addInitScript(() => {
@@ -201,6 +202,7 @@ test("paged payloads load on demand and copy the full captured stage", async ({ 
     const { id, method, params } = route.request().postDataJSON();
     if (method !== "requestlog/detail") return route.fallback();
     requests.push(params);
+    if (params.itemLimit === 400) await nextWindow.promise;
     const shown = items.slice(0, params.itemLimit || items.length);
     const value = field.slice(0, params.fieldLimit || field.length);
     return route.fulfill({ json: { id, result: {
@@ -221,8 +223,21 @@ test("paged payloads load on demand and copy the full captured stage", async ({ 
   await expect.poll(() => copied.length).toBeGreaterThan(0);
   expect(JSON.parse(copied)).toEqual({ note, input: items });
   expect(requests[1].stage).toBe("client");
-  await dialog.getByRole("button", { name: "加载更多条目" }).click();
-  await expect(dialog.getByRole("button", { name: "加载更多条目" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: /^#1\b/ }).click();
+  const expandedFirstItem = dialog.locator("pre code").filter({ hasText: /^0$/ });
+  await expect(expandedFirstItem).toBeVisible();
+
+  const loadMore = dialog.getByRole("button", { name: "加载更多条目" });
+  await loadMore.click();
+  try {
+    await expect.poll(() => requests.at(-1)?.itemLimit).toBe(400);
+    await expect(expandedFirstItem).toBeVisible();
+    await expect(loadMore).toBeDisabled();
+  } finally {
+    nextWindow.resolve();
+  }
+  await expect(loadMore).toHaveCount(0);
+  await expect(expandedFirstItem).toBeVisible();
   await dialog.getByRole("button", { name: "展开全部字段" }).click();
   await expect.poll(() => requests.at(-1)?.fieldLimit).toBe(0);
   await expect(dialog.getByRole("button", { name: "展开全部字段" })).toHaveCount(0);
