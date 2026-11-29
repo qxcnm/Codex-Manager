@@ -102,13 +102,15 @@ PatewayAI는 공식 고품질 모델 API 중계에 집중하며 Claude와 Codex 
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%202"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="스폰서 모집" width="120" /></a>
+      <a href="https://console.x6.ai/register?code=5kf9e6yh" rel="sponsored nofollow">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="../../assets/images/sponsors/x6ai-sponsor-dark.png" />
+          <img src="../../assets/images/sponsors/x6ai-sponsor-light.png" alt="x6.ai" width="160" />
+        </picture>
+      </a>
     </td>
     <td valign="top">
-      <strong>스폰서 자리 2 · 모집 중</strong><br />
-      노출 채널: 앱 내 스폰서 페이지, GitHub, Gitee, AtomGit, WeChat 그룹 공지, Telegram 그룹 등.<br />
-      브랜드 로고, 제품 소개, 공식 링크를 표시할 수 있습니다. 구체적인 게재 방식은 문의해 주세요.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%202">이 자리 문의하기</a> · 18272669457@163.com
+      <strong><a href="https://console.x6.ai/register?code=5kf9e6yh" rel="sponsored nofollow">x6.ai</a></strong> — One API key for Claude, GPT, Gemini, DeepSeek, Grok and more, fully OpenAI-compatible. Get Claude at up to 81% off official pricing, and our $5 plan gets you about the same usage as Claude's official $20 Pro plan. Comes with a custom Harness client that works out of the box — zero setup, beginner-friendly. 20% off your first top-up.
     </td>
   </tr>
   <tr>
