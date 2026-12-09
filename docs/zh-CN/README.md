@@ -148,23 +148,22 @@ PatewayAI 专注于官方高质量模型 API 中继，完整支持 Claude、Code
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%206"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="赞助商招募" width="120" /></a>
+      <a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow"><img src="../../assets/images/sponsors/zhitu.png" alt="知途·拾价" width="120" /></a>
     </td>
     <td valign="top">
-      <strong>赞助位 6 · 招募中</strong><br />
-      展示渠道：软件内赞助页、GitHub、Gitee、AtomGit、微信群公告、Telegram（TG）群等。<br />
-      支持品牌 Logo、产品介绍与官方链接展示，具体展示安排欢迎联系洽谈。<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%206">洽谈此赞助位</a> · 18272669457@163.com
+      「<strong><a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow">知途·拾价</a></strong>」，把各家卡网、发卡站的数字商品和服务报价放在一起。<br />
+      账号、会员订阅、额度、兑换码、软件工具、教程，还有邮箱、接码、IP／代理等配套服务，都可以来搜。<br />
+      找商品、找商家、看行情，比价格。
     </td>
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="https://daitouai.com/">
+      <a href="https://daitouai.net">
         <img src="../../assets/images/sponsors/daitouai.svg" alt="呆头 AI" width="120" />
       </a>
     </td>
     <td valign="top">
-      <strong><a href="https://daitouai.com/">呆头 AI</a></strong> 专注于国内主流大模型 API 服务，提供 GLM、Kimi、DeepSeek 等模型的便捷接入，适用于对话问答、代码生成、内容创作和自动化开发等常见场景。平台主打比官方更实惠的价格，支持个人开发者快速试用，也适合独立项目与团队按需调用，帮助降低国内大模型的使用成本。欢迎通过<a href="https://daitouai.com/">官网</a>了解可用模型、接入方式与最新优惠。
+      <strong><a href="https://daitouai.net">呆头 AI</a></strong> 专注于国内主流大模型 API 服务，提供 GLM、Kimi、DeepSeek 等模型的便捷接入，适用于对话问答、代码生成、内容创作和自动化开发等常见场景。平台主打比官方更实惠的价格，支持个人开发者快速试用，也适合独立项目与团队按需调用，帮助降低国内大模型的使用成本。欢迎通过<a href="https://daitouai.net">官网</a>了解可用模型、接入方式与最新优惠。
     </td>
   </tr>
   <tr>

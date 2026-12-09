@@ -148,21 +148,20 @@ PatewayAI는 공식 고품질 모델 API 중계에 집중하며 Claude와 Codex 
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%206"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="스폰서 모집" width="120" /></a>
+      <a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow"><img src="../../assets/images/sponsors/zhitu.png" alt="知途·拾价" width="120" /></a>
     </td>
     <td valign="top">
-      <strong>스폰서 자리 6 · 모집 중</strong><br />
-      노출 채널: 앱 내 스폰서 페이지, GitHub, Gitee, AtomGit, WeChat 그룹 공지, Telegram 그룹 등.<br />
-      브랜드 로고, 제품 소개, 공식 링크를 표시할 수 있습니다. 구체적인 게재 방식은 문의해 주세요.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%206">이 자리 문의하기</a> · 18272669457@163.com
+      <strong><a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow">知途·拾价</a></strong>는 여러 디지털 상품 마켓과 자동 발급 사이트의 디지털 상품 및 서비스 가격을 한곳에 모읍니다.<br />
+      계정, 멤버십 구독, 사용 크레딧, 교환 코드, 소프트웨어 도구, 튜토리얼뿐 아니라 이메일, SMS 수신, IP/프록시 등의 부가 서비스도 검색할 수 있습니다.<br />
+      상품과 판매자를 찾고, 시세를 확인하고, 가격을 비교하세요.
     </td>
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="https://daitouai.com/"><img src="../../assets/images/sponsors/daitouai.svg" alt="DaitouAI (呆头 AI)" width="120" /></a>
+      <a href="https://daitouai.net"><img src="../../assets/images/sponsors/daitouai.svg" alt="DaitouAI (呆头 AI)" width="120" /></a>
     </td>
     <td valign="top">
-      <strong><a href="https://daitouai.com/">DaitouAI (呆头 AI)</a></strong>는 중국 주요 대규모 모델 API 서비스를 전문으로 하며 GLM, Kimi, DeepSeek 등에 간편하게 연결할 수 있습니다. 대화와 질의응답, 코드 생성, 콘텐츠 제작, 자동화 개발에 적합하며 공식 가격보다 저렴한 요금을 제공합니다. 개인 개발자의 빠른 체험부터 독립 프로젝트와 팀의 필요에 따른 호출까지 중국 모델 사용 비용을 낮출 수 있습니다. 사용 가능한 모델, 연결 방법, 최신 혜택은 <a href="https://daitouai.com/">공식 사이트</a>에서 확인하세요.
+      <strong><a href="https://daitouai.net">DaitouAI (呆头 AI)</a></strong>는 중국 주요 대규모 모델 API 서비스를 전문으로 하며 GLM, Kimi, DeepSeek 등에 간편하게 연결할 수 있습니다. 대화와 질의응답, 코드 생성, 콘텐츠 제작, 자동화 개발에 적합하며 공식 가격보다 저렴한 요금을 제공합니다. 개인 개발자의 빠른 체험부터 독립 프로젝트와 팀의 필요에 따른 호출까지 중국 모델 사용 비용을 낮출 수 있습니다. 사용 가능한 모델, 연결 방법, 최신 혜택은 <a href="https://daitouai.net">공식 사이트</a>에서 확인하세요.
     </td>
   </tr>
   <tr>

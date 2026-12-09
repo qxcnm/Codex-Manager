@@ -150,21 +150,20 @@ Economy mode starts as low as 5% of standard rates. <a href="https://pateway.ai/
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%206"><img src="assets/images/sponsors/sponsor-recruitment.svg" alt="Sponsorship opportunity" width="120" /></a>
+      <a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow"><img src="assets/images/sponsors/zhitu.png" alt="知途·拾价" width="120" /></a>
     </td>
     <td valign="top">
-      <strong>Sponsorship slot 6 · Open</strong><br />
-      Display channels: the in-app Sponsors page, GitHub, Gitee, AtomGit, WeChat group announcements, Telegram groups, and more.<br />
-      Showcase your logo, product introduction, and official link. Contact us to discuss placement details.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%206">Discuss this slot</a> · 18272669457@163.com
+      <strong><a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow">知途·拾价</a></strong> brings together prices for digital goods and services from digital-goods marketplaces and automated storefronts.<br />
+      Search for accounts, membership subscriptions, usage credits, redemption codes, software tools, tutorials, and supporting services such as email, SMS reception, and IP/proxy services.<br />
+      Find products and sellers, check market prices, and compare offers.
     </td>
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="https://daitouai.com/"><img src="assets/images/sponsors/daitouai.svg" alt="Daitou AI" width="120" /></a>
+      <a href="https://daitouai.net"><img src="assets/images/sponsors/daitouai.svg" alt="Daitou AI" width="120" /></a>
     </td>
     <td valign="top">
-      <strong><a href="https://daitouai.com/">Daitou AI</a></strong> focuses on APIs for leading Chinese large language models, providing convenient access to GLM, Kimi, DeepSeek, and more for chat, coding, content creation, and automation. With prices below official rates, the platform supports quick trials for individual developers and on-demand use by independent projects and teams, helping lower model costs. Visit the <a href="https://daitouai.com/">official site</a> for available models, integration details, and current offers.
+      <strong><a href="https://daitouai.net">Daitou AI</a></strong> focuses on APIs for leading Chinese large language models, providing convenient access to GLM, Kimi, DeepSeek, and more for chat, coding, content creation, and automation. With prices below official rates, the platform supports quick trials for individual developers and on-demand use by independent projects and teams, helping lower model costs. Visit the <a href="https://daitouai.net">official site</a> for available models, integration details, and current offers.
     </td>
   </tr>
   <tr>
