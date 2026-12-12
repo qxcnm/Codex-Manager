@@ -2,8 +2,7 @@ use super::{
     derive_canonical_source, derive_size_reject_stage, normalize_optional_text,
     normalize_status_filter, normalize_upstream_url,
     read_request_log_page_for_key_ids_with_storage, read_request_logs_for_key_ids_with_storage,
-    read_request_logs_with_storage, request_log_page_total_matches_filter_summary,
-    RequestLogListParams, DEFAULT_REQUEST_LOG_PAGE_SIZE,
+    read_request_logs_with_storage, RequestLogListParams, DEFAULT_REQUEST_LOG_PAGE_SIZE,
 };
 use codexmanager_core::storage::Storage;
 
@@ -202,29 +201,62 @@ fn normalize_optional_text_trims_blank_values() {
 }
 
 #[test]
-fn request_log_page_total_matches_filter_summary_only_for_log_filters() {
-    assert!(!request_log_page_total_matches_filter_summary(
-        &RequestLogListParams::default()
-    ));
-    assert!(!request_log_page_total_matches_filter_summary(
-        &RequestLogListParams {
-            status_filter: Some("all".to_string()),
-            query: Some("   ".to_string()),
-            ..RequestLogListParams::default()
+fn summary_count_matches_page_total_for_each_scope_and_filter() {
+    use crate::requestlog_summary::{
+        read_request_log_filter_summary_for_key_ids_with_storage,
+        read_request_log_filter_summary_with_storage,
+    };
+    let storage = Storage::open_in_memory().unwrap();
+    storage.init().unwrap();
+    for (key, status, error, created_at) in [
+        ("mine", 200, Some("  "), 100),
+        ("mine", 200, Some("partial stream"), 101),
+        ("mine", 429, None, 102),
+        ("other", 503, None, 103),
+    ] {
+        storage
+            .insert_request_log(&codexmanager_core::storage::RequestLog {
+                key_id: Some(key.into()),
+                request_path: "/v1/responses".into(),
+                method: "POST".into(),
+                status_code: Some(status),
+                error: error.map(str::to_owned),
+                created_at,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    let keys = ["mine".to_owned()];
+    for (query, status, start_ts, expected, owned) in [
+        (None, None, None, 4, 3),
+        (Some("key:=other"), None, None, 1, 0),
+        (None, Some("5xx"), None, 1, 0),
+        (None, Some("error"), None, 3, 2),
+        (Some("key:=mine"), Some("error"), Some(102), 1, 1),
+    ] {
+        let params = RequestLogListParams {
+            query: query.map(str::to_owned),
+            status_filter: status.map(str::to_owned),
+            start_ts,
+            page_size: 1,
+            ..Default::default()
+        };
+        let summary =
+            read_request_log_filter_summary_with_storage(&storage, params.clone()).unwrap();
+        let page = super::read_request_log_page_with_storage(&storage, params.clone()).unwrap();
+        assert_eq!((summary.filtered_count, page.total), (expected, expected));
+        let member = read_request_log_filter_summary_for_key_ids_with_storage(
+            &storage,
+            params.clone(),
+            &keys,
+        )
+        .unwrap();
+        let page = read_request_log_page_for_key_ids_with_storage(&storage, params, &keys).unwrap();
+        assert_eq!((member.filtered_count, page.total), (owned, owned));
+        if status == Some("error") && query.is_none() {
+            assert_eq!((summary.total_count, member.total_count), (4, 3));
         }
-    ));
-    assert!(request_log_page_total_matches_filter_summary(
-        &RequestLogListParams {
-            status_filter: Some("5xx".to_string()),
-            ..RequestLogListParams::default()
-        }
-    ));
-    assert!(request_log_page_total_matches_filter_summary(
-        &RequestLogListParams {
-            query: Some("trace:=abc".to_string()),
-            ..RequestLogListParams::default()
-        }
-    ));
+    }
 }
 
 #[test]

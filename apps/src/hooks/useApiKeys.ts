@@ -211,14 +211,6 @@ export function useApiKeys() {
     },
   });
 
-  const readSecretMutation = useMutation({
-    mutationFn: (id: string) =>
-      accountClient.readApiKeySecret(id, serviceStatus.addr),
-    onError: (error: unknown) => {
-      toast.error(`${t("读取密钥失败")}: ${getAppErrorMessage(error)}`);
-    },
-  });
-
   return {
     apiKeys: apiKeysQuery.data || [],
     modelCatalog: modelsQuery.data || { models: [] },
@@ -260,10 +252,10 @@ export function useApiKeys() {
     },
     readApiKeySecret: async (id: string) => {
       if (!ensureServiceReady("读取密钥")) return "";
-      return await readSecretMutation.mutateAsync(id);
+      // Secrets must not live in the query or mutation cache.
+      return accountClient.readApiKeySecret(id, serviceStatus.addr);
     },
     isToggling: toggleStatusMutation.isPending,
     isRefreshingModels: modelsQuery.isRefetching,
-    isReadingSecret: readSecretMutation.isPending,
   };
 }

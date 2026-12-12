@@ -1292,3 +1292,86 @@ fn request_logs_for_large_key_sets_use_temp_filter() {
     assert_eq!(summary.output_tokens, 10);
     assert_eq!(summary.estimated_cost_usd, 0.04);
 }
+
+#[test]
+fn visible_log_pages_use_covering_order_after_upgrade() {
+    let storage = Storage::open_in_memory().unwrap();
+    storage.init().unwrap();
+    storage
+        .conn
+        .execute_batch(
+            "DROP INDEX idx_request_logs_created_at_id;
+         CREATE INDEX idx_request_logs_created_at_id ON request_logs(created_at DESC, id DESC);
+         DELETE FROM schema_migrations WHERE version = '148_request_logs_visible_order';",
+        )
+        .unwrap();
+    storage.init().unwrap();
+    let plan = request_log_list_plan_for_query(&storage, None, None, None, None);
+    assert!(
+        plan.iter()
+            .any(|line| line.contains("covering index idx_request_logs_created_at_id")),
+        "{plan:?}"
+    );
+}
+
+#[test]
+fn log_summary_invalidates_on_changes_and_never_caches_uncommitted_rows() {
+    let storage = Storage::open_in_memory().unwrap();
+    storage.init().unwrap();
+    let all = || {
+        storage
+            .summarize_request_logs_filtered(None, None, None, None)
+            .unwrap()
+    };
+    assert_eq!(all().count, 0);
+    let id = storage
+        .insert_request_log(&RequestLog {
+            key_id: Some("mine".into()),
+            request_path: "/v1/responses".into(),
+            method: "POST".into(),
+            status_code: Some(200),
+            created_at: 100,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(all().count, 1);
+    assert_eq!(all().total_tokens, 0);
+    storage
+        .insert_request_token_stat(&RequestTokenStat {
+            request_log_id: id,
+            total_tokens: Some(42),
+            created_at: 100,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(all().total_tokens, 42);
+    for (query, status, start, end) in [
+        (Some("key:=other"), None, None, None),
+        (None, Some("error"), None, None),
+        (None, None, Some(101), None),
+        (None, None, None, Some(99)),
+    ] {
+        assert_eq!(
+            storage
+                .summarize_request_logs_filtered(query, status, start, end)
+                .unwrap()
+                .count,
+            0
+        );
+        assert_eq!(all().count, 1);
+    }
+    let hide = "UPDATE request_logs SET cleared_at = 110";
+    {
+        let tx = storage.conn.transaction().unwrap();
+        tx.execute(hide, []).unwrap();
+        assert_eq!(all().count, 0);
+    }
+    assert_eq!(all().count, 1);
+    storage.conn.execute_batch("BEGIN").unwrap();
+    storage.conn.execute(hide, []).unwrap();
+    assert_eq!(all().count, 0);
+    storage.conn.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(all().count, 1);
+    storage.clear_request_logs().unwrap();
+    assert_eq!(all().count, 0);
+}

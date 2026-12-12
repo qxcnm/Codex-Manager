@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { formatCompactNumber } from "@/lib/utils/usage";
 import type { AggregateApi, ApiKey, RequestLog } from "@/types";
 
-export type StatusFilter = "all" | "2xx" | "4xx" | "5xx";
+export type StatusFilter = "all" | "2xx" | "4xx" | "5xx" | "error";
 export type LogsTab = "requests";
 export type TimeRangePreset = "all" | "30m" | "2h" | "24h" | "today" | "custom";
 export type TranslateFn = (

@@ -9,30 +9,28 @@ const QUOTA_LIMIT_UNIT_MULTIPLIERS: Record<QuotaLimitUnit, number> = {
   m: 1_000_000,
 };
 
-function trimTrailingZeros(value: string): string {
-  return value.replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1");
-}
+type QuotaLimitResult =
+  | { tokens: number | null; error: null }
+  | { tokens: null; error: "format" | "range" };
 
-export function sanitizeQuotaLimitValue(value: string): string {
-  const normalized = value.replace(/[^\d.]/g, "");
-  const parts = normalized.split(".");
-  if (parts.length <= 1) {
-    return normalized;
-  }
-  return `${parts[0]}.${parts.slice(1).join("")}`;
-}
-
-export function parseQuotaLimitTokens(
+export function validateQuotaLimit(
   value: string,
   unit: QuotaLimitUnit,
-): number | null {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return null;
+): QuotaLimitResult {
+  const input = value.trim();
+  if (!input) return { tokens: null, error: null };
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(input)) {
+    return { tokens: null, error: "format" };
   }
-  const multiplier = QUOTA_LIMIT_UNIT_MULTIPLIERS[unit];
-  const tokens = Math.floor(parsed * multiplier);
-  return tokens > 0 ? tokens : null;
+
+  // Shift the decimal point before truncation: Math.floor(1.001 * 1000) loses a token.
+  const places = unit === "m" ? 6 : 3;
+  const [whole, fraction = ""] = input.split(".");
+  const tokens = Number(whole + fraction.slice(0, places).padEnd(places, "0"));
+  if (!Number.isSafeInteger(tokens) || tokens < 1) {
+    return { tokens: null, error: "range" };
+  }
+  return { tokens, error: null };
 }
 
 export function resolveQuotaLimitUnit(tokens?: number | null): QuotaLimitUnit {
@@ -48,9 +46,10 @@ export function formatQuotaLimitValue(
   if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens <= 0) {
     return "";
   }
-  const multiplier = QUOTA_LIMIT_UNIT_MULTIPLIERS[unit];
-  const fractionDigits = unit === "m" ? 6 : 3;
-  return trimTrailingZeros((tokens / multiplier).toFixed(fractionDigits));
+  const places = unit === "m" ? 6 : 3;
+  const digits = String(tokens).padStart(places + 1, "0");
+  const fraction = digits.slice(-places).replace(/0+$/, "");
+  return digits.slice(0, -places) + (fraction ? "." + fraction : "");
 }
 
 export function estimateQuotaLimitUsd(tokens: number | null | undefined): number {

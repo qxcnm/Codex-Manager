@@ -11,6 +11,7 @@ import {
   Link as LinkIcon,
   PencilLine,
   Plus,
+  ScrollText,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -49,6 +50,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAggregateApiConnectionTests } from "@/hooks/useAggregateApiConnectionTests";
 import { useDeferredDesktopActivation } from "@/hooks/useDeferredDesktopActivation";
 import { useDesktopPageActive } from "@/hooks/useDesktopPageActive";
 import { usePageTransitionReady } from "@/hooks/usePageTransitionReady";
@@ -78,6 +80,7 @@ import type {
   AggregateApiSecretResult,
   AggregateApiFetchedModel,
 } from "@/types/api-key";
+import { ConnectionTest } from "./connection-test";
 
 const PROVIDER_LABELS: Record<string, string> = {
   codex: "Codex",
@@ -176,7 +179,7 @@ export default function AggregateApiPage() {
     Record<string, AggregateApiSecretResult>
   >({});
   const [loadingSecretId, setLoadingSecretId] = useState<string | null>(null);
-  const [testingApiId, setTestingApiId] = useState<string | null>(null);
+  const connectionTests = useAggregateApiConnectionTests(serviceAddr, isServiceReady);
   const [refreshingBalanceId, setRefreshingBalanceId] = useState<string | null>(
     null,
   );
@@ -185,6 +188,7 @@ export default function AggregateApiPage() {
   const [associationItems, setAssociationItems] = useState<AggregateApiFetchedModel[]>([]);
   const [fetchingModelsApiId, setFetchingModelsApiId] = useState<string | null>(null);
   const [associatingModels, setAssociatingModels] = useState(false);
+  const canFetchModels = isServiceReady && canManageModelSync && fetchingModelsApiId === null;
 
   const { data: aggregateApis = [], isLoading } = useQuery({
     queryKey: aggregateApiListQueryKey,
@@ -247,7 +251,10 @@ export default function AggregateApiPage() {
   );
   const activeCount = aggregateApis.filter((api) => api.status === "active").length;
   const routedCount = aggregateApis.filter((api) => api.modelSlugs.length > 0).length;
-  const failedCount = aggregateApis.filter((api) => api.lastTestStatus === "failed").length;
+  const failedCount = aggregateApis.filter((api) => {
+    const { status } = connectionTests.feedbackFor(api);
+    return status === "failed" || status === "request-error";
+  }).length;
 
   const deleteMutation = useMutation({
     mutationFn: (apiId: string) =>
@@ -268,23 +275,6 @@ export default function AggregateApiPage() {
     },
     onError: (error: unknown) => {
       toast.error(`${t("删除失败")}: ${error instanceof Error ? error.message : String(error)}`);
-    },
-  });
-
-  const testMutation = useMutation({
-    mutationFn: (apiId: string) =>
-      accountClient.testAggregateApiConnection(apiId, serviceAddr),
-    onMutate: (apiId) => setTestingApiId(apiId),
-    onSuccess: (result) => {
-      if (result.ok) {
-        toast.success(t("连通性测试成功"));
-      } else {
-        toast.error(result.message || t("连通性测试失败"));
-      }
-    },
-    onSettled: async (_result, _error, apiId) => {
-      setTestingApiId((current) => (current === apiId ? null : current));
-      await queryClient.invalidateQueries({ queryKey: aggregateApiListQueryKey });
     },
   });
 
@@ -351,13 +341,15 @@ export default function AggregateApiPage() {
     : null;
 
   const openAssociation = async (apiId: string) => {
+    if (!canFetchModels) return;
     setFetchingModelsApiId(apiId);
     try {
       const result = await accountClient.fetchAggregateApiModels(apiId, serviceAddr);
+      if (normalizeQueryServiceAddress(useAppStore.getState().serviceStatus.addr) !== serviceAddr) return;
       setAssociationApiId(apiId);
       setAssociationItems(result.items);
-    } catch (error) {
-      toast.error(`${t("拉取模型失败")}: ${error instanceof Error ? error.message : String(error)}`);
+    } catch {
+      toast.error(t("拉取模型失败，请检查来源的授权和连接。"));
     } finally {
       setFetchingModelsApiId(null);
     }
@@ -385,6 +377,7 @@ export default function AggregateApiPage() {
         serviceAddr,
         modelMetadata,
       );
+      if (associationApi && result.addedRoutes.length) connectionTests.routesAdded(associationApi);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: aggregateApiListQueryKey }),
         queryClient.invalidateQueries({ queryKey: managedModelListQueryKey }),
@@ -400,8 +393,8 @@ export default function AggregateApiPage() {
       }));
       setAssociationApiId(null);
       setAssociationItems([]);
-    } catch (error) {
-      toast.error(`${t("关联模型失败")}: ${error instanceof Error ? error.message : String(error)}`);
+    } catch {
+      toast.error(t("关联模型失败"));
     } finally {
       setAssociatingModels(false);
     }
@@ -442,7 +435,7 @@ export default function AggregateApiPage() {
               <div>
                 <CardTitle>{t("上游连接")}</CardTitle>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {t("连通性测试只使用已配置路由对应的模型。")}
+                  {t("每次测试按优先级选择一条已启用的模型路由，向上游发送真实请求。")}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -498,7 +491,7 @@ export default function AggregateApiPage() {
                     <TableHead>{t("余额")}</TableHead>
                     <TableHead>{t("连通性")}</TableHead>
                     <TableHead>{t("启用")}</TableHead>
-                    <TableHead className="table-sticky-action-head w-[112px] text-right">{t("操作")}</TableHead>
+                    <TableHead className="table-sticky-action-head w-[188px] min-w-[188px] text-right">{t("操作")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -522,7 +515,7 @@ export default function AggregateApiPage() {
                     filteredApis.map((api) => {
                       const revealed = revealedSecrets[api.id];
                       const balance = parseBalanceSnapshot(api);
-                      const testError = String(api.lastTestError || "").trim();
+                      const feedback = connectionTests.feedbackFor(api);
                       return (
                         <TableRow key={api.id}>
                           <TableCell className="min-w-[240px]">
@@ -566,6 +559,17 @@ export default function AggregateApiPage() {
                             ) : (
                               <Badge variant="destructive">{t("路由缺失")}</Badge>
                             )}
+                            {feedback.status === "missing" && canManageModelSync && (
+                              <Button
+                                type="button"
+                                variant="link"
+                                size="xs"
+                                disabled={!canFetchModels}
+                                onClick={() => void openAssociation(api.id)}
+                              >
+                                {t("去关联模型")}
+                              </Button>
+                            )}
                             {canManageModelSync ? (
                               <div className="mt-2">
                                 <SourceModelSyncControl
@@ -589,28 +593,12 @@ export default function AggregateApiPage() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <div className="space-y-1">
-                              {api.lastTestStatus === "failed" && testError ? (
-                                <Tooltip>
-                                  <TooltipTrigger
-                                    render={<span />}
-                                    className="inline-flex cursor-help"
-                                  >
-                                    <Badge variant="destructive">{t("失败")}</Badge>
-                                  </TooltipTrigger>
-                                  <TooltipContent className="max-w-sm whitespace-pre-wrap break-words">
-                                    {testError}
-                                  </TooltipContent>
-                                </Tooltip>
-                              ) : (
-                                <Badge variant={api.lastTestStatus === "success" ? "default" : api.lastTestStatus === "failed" ? "destructive" : "secondary"}>
-                                  {api.lastTestStatus === "success" ? t("已连通") : api.lastTestStatus === "failed" ? t("失败") : t("未测试")}
-                                </Badge>
-                              )}
-                              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={testingApiId === api.id || api.modelSlugs.length === 0} onClick={() => testMutation.mutate(api.id)}>
-                                {testingApiId === api.id ? t("测试中...") : t("测试路由")}
-                              </Button>
-                            </div>
+                            <ConnectionTest
+                              feedback={feedback}
+                              ready={isServiceReady}
+                              hasRoutes={api.modelSlugs.length > 0}
+                              onTest={() => connectionTests.test(api)}
+                            />
                           </TableCell>
                           <TableCell>
                             <Switch
@@ -623,12 +611,22 @@ export default function AggregateApiPage() {
                             <div className="flex justify-end gap-1">
                               <Tooltip>
                                 <TooltipTrigger
-                                  render={<Button type="button" variant="ghost" size="icon" aria-label={t("拉取并关联模型")} disabled={fetchingModelsApiId === api.id} onClick={() => void openAssociation(api.id)} />}
+                                  render={<Button type="button" variant="ghost" size="icon" aria-label={t("拉取并关联模型")} disabled={!canFetchModels} onClick={() => void openAssociation(api.id)} />}
                                 >
                                   <LinkIcon className={`h-4 w-4 ${fetchingModelsApiId === api.id ? "animate-pulse" : ""}`} />
                                 </TooltipTrigger>
                                 <TooltipContent>{t("拉取并关联模型")}</TooltipContent>
                               </Tooltip>
+                              <Button
+                                type="button" variant="ghost" size="icon"
+                                title={t("查看该来源的请求日志")}
+                                aria-label={t("查看该来源的请求日志")}
+                                onClick={() => useAppStore.getState().navigateShellPath("/logs", {
+                                  logTarget: { kind: "source_id", id: api.id },
+                                })}
+                              >
+                                <ScrollText className="h-4 w-4" />
+                              </Button>
                               <Button type="button" variant="ghost" size="icon" aria-label={t("编辑聚合 API")} onClick={() => { setEditingId(api.id); setModalOpen(true); }}>
                                 <PencilLine className="h-4 w-4" />
                               </Button>

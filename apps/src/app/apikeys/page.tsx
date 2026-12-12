@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   DollarSign,
@@ -11,6 +11,7 @@ import {
   Link2,
   MoreVertical,
   Plus,
+  ScrollText,
   Settings2,
   Zap,
   Trash2,
@@ -65,6 +66,7 @@ import {
   resolveGatewayOrigin,
 } from "@/lib/gateway/endpoints";
 import { useAppStore } from "@/lib/store/useAppStore";
+import { cn } from "@/lib/utils";
 import { copyTextToClipboard } from "@/lib/utils/clipboard";
 import {
   buildCcSwitchProviderImportUrl,
@@ -85,10 +87,6 @@ const ROTATION_STRATEGY_LABELS: Record<string, string> = {
   hybrid_rotation: "混合轮转（账号优先）",
   hybrid_aggregate_first_rotation: "混合轮转（聚合优先）",
 };
-
-function userCanOwnApiKey(user: AppUser): boolean {
-  return user.role !== "admin";
-}
 
 function appUserLabel(user: AppUser | null | undefined): string {
   if (!user) return "未分配";
@@ -163,7 +161,8 @@ export default function ApiKeysPage() {
   const { isDesktopRuntime, mode } = useRuntimeCapabilities();
   const { data: session, isLoading: isSessionLoading } = useAppSession();
   const role = resolveSessionRole(session, isSessionLoading, isDesktopRuntime);
-  const isAdminMode = isAdminRole(role);
+  const sessionReady = isDesktopRuntime || !isSessionLoading;
+  const isAdminMode = sessionReady && isAdminRole(role);
   const showMemberOwnership = isAdminMode && session?.mode === "accounts";
   const serviceAddr = useAppStore((state) => state.serviceStatus.addr);
   const {
@@ -182,17 +181,17 @@ export default function ApiKeysPage() {
     "/apikeys/",
     !isServiceReady || (!isLoading && !isModelsLoading),
   );
-  const [revealedSecrets, setRevealedSecrets] = useState<
-    Record<string, string>
-  >({});
+  const secretAction = useRef<symbol | null>(null);
+  const [revealedSecrets, setRevealedSecrets] = useState<{ id?: string; value?: string }>({});
   const [loadingSecretId, setLoadingSecretId] = useState<string | null>(null);
   const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
   const [editingKeyId, setEditingKeyId] = useState<string | null>(null);
   const [deleteKeyId, setDeleteKeyId] = useState<string | null>(null);
-  const [ccSwitchImportingId, setCcSwitchImportingId] = useState<string | null>(
-    null,
+  const browserOrigin = useSyncExternalStore(
+    () => () => undefined,
+    () => mode === "web-gateway" ? window.location.origin : "",
+    () => "",
   );
-  const [browserOrigin, setBrowserOrigin] = useState("");
   const { data: accountManagerStatus } = useQuery({
     queryKey: ["account-manager", "status", serviceAddr || null],
     queryFn: () => appClient.getAccountManagerStatus(serviceAddr),
@@ -211,10 +210,6 @@ export default function ApiKeysPage() {
     enabled: isUsageQueryEnabled && isPageActive && showMemberOwnership,
     retry: 1,
   });
-  const billableAppUsers = useMemo(
-    () => appUsers.filter((user) => userCanOwnApiKey(user)),
-    [appUsers],
-  );
   const appUsersById = useMemo(
     () => new Map(appUsers.map((user) => [user.id, user])),
     [appUsers],
@@ -224,7 +219,7 @@ export default function ApiKeysPage() {
     [apiKeyOwners],
   );
   const distributionEnabled =
-    showMemberOwnership && Boolean(accountManagerStatus?.distributionEnabled);
+    showMemberOwnership && Boolean(accountManagerStatus?.distributionEnabled ?? session?.distributionEnabled);
   const gatewayOrigin = useMemo(
     () =>
       resolveGatewayOrigin({
@@ -243,48 +238,54 @@ export default function ApiKeysPage() {
     [gatewayOrigin],
   );
 
-  useEffect(() => {
-    if (mode !== "web-gateway" || typeof window === "undefined") {
-      setBrowserOrigin("");
-      return;
-    }
-    setBrowserOrigin(window.location.origin);
-  }, [mode]);
-
-  useEffect(() => {
-    if (isPageActive) {
-      return;
-    }
-    setApiKeyModalOpen(false);
-    setEditingKeyId(null);
-    setDeleteKeyId(null);
-    setCcSwitchImportingId(null);
-  }, [isPageActive]);
-
-  useEffect(() => {
+  // Clear the previous render's sensitive UI before a new scope can paint.
+  const sessionScope = JSON.stringify([role, session?.currentUser?.id, isPageActive, isServiceReady]);
+  const [previousScope, setPreviousScope] = useState({ sessionScope, serviceAddr });
+  if (previousScope.sessionScope !== sessionScope || previousScope.serviceAddr !== serviceAddr) {
+    setPreviousScope({ sessionScope, serviceAddr });
     setRevealedSecrets({});
     setLoadingSecretId(null);
     setApiKeyModalOpen(false);
     setEditingKeyId(null);
     setDeleteKeyId(null);
-    setCcSwitchImportingId(null);
+  }
+
+  const clearSecrets = useCallback(() => {
+    secretAction.current = null;
+    setRevealedSecrets({});
+    setLoadingSecretId(null);
+  }, [setRevealedSecrets, setLoadingSecretId]);
+
+  useLayoutEffect(() => {
+    return () => { secretAction.current = null; };
   }, [serviceAddr]);
+
+  useLayoutEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) clearSecrets();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", clearSecrets);
+    return () => {
+      secretAction.current = null;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", clearSecrets);
+    };
+  }, [clearSecrets, sessionScope]);
+
+  useEffect(() => {
+    if (!revealedSecrets.id) return;
+    const timeout = window.setTimeout(clearSecrets, 30_000);
+    return () => window.clearTimeout(timeout);
+  }, [clearSecrets, revealedSecrets.id]);
 
   const editingApiKey = useMemo(
     () => apiKeys.find((item) => item.id === editingKeyId) || null,
     [apiKeys, editingKeyId],
   );
-  const handleOwnerSaved = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: ["account-manager", "api-key-owners", serviceAddr || null],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["account-manager", "users", serviceAddr || null],
-      }),
-      queryClient.invalidateQueries({ queryKey: ["apikeys"] }),
-    ]);
-  };
+  const handleOwnerSaved = () => queryClient.invalidateQueries({
+    queryKey: ["account-manager", "users", serviceAddr || null],
+  });
   const { data: usageOverview, isPending: isUsageOverviewLoading } = useQuery({
     queryKey: ["apikey-usage-overview", serviceAddr || null],
     queryFn: async () => {
@@ -365,6 +366,7 @@ export default function ApiKeysPage() {
    */
   const openCreateModal = () => {
     setEditingKeyId(null);
+    clearSecrets();
     setApiKeyModalOpen(true);
   };
 
@@ -383,109 +385,43 @@ export default function ApiKeysPage() {
    */
   const openEditModal = (id: string) => {
     setEditingKeyId(id);
+    clearSecrets();
     setApiKeyModalOpen(true);
   };
 
-  /**
-   * 函数 `ensureSecretLoaded`
-   *
-   * 作者: gaohongshun
-   *
-   * 时间: 2026-04-02
-   *
-   * # 参数
-   * - id: 参数 id
-   *
-   * # 返回
-   * 返回函数执行结果
-   */
-  const ensureSecretLoaded = async (id: string) => {
-    if (revealedSecrets[id]) {
-      return revealedSecrets[id];
-    }
-    setLoadingSecretId(id);
+  // Fetch just in time. Only an explicit reveal may place a secret in React
+  // state; copies and imports never reveal it, even when their action fails.
+  const runSecretAction = async (
+    key: (typeof apiKeys)[number],
+    action: "reveal" | "copy" | "import",
+  ) => {
+    if (!isServiceReady || !sessionReady || !isPageActive || document.hidden || secretAction.current) return;
+    const token = Symbol();
+    secretAction.current = token;
+    setRevealedSecrets({});
+    setLoadingSecretId(key.id);
     try {
-      const secret = await readApiKeySecret(id);
-      if (!secret) {
-        throw new Error("后端未返回密钥明文");
+      let secret: string;
+      try {
+        secret = await readApiKeySecret(key.id);
+      } catch {
+        if (secretAction.current === token) toast.error(t("读取密钥失败"));
+        return;
       }
-      setRevealedSecrets((current) => ({ ...current, [id]: secret }));
-      return secret;
-    } finally {
-      setLoadingSecretId(null);
-    }
-  };
-
-  /**
-   * 函数 `toggleSecret`
-   *
-   * 作者: gaohongshun
-   *
-   * 时间: 2026-04-02
-   *
-   * # 参数
-   * - id: 参数 id
-   *
-   * # 返回
-   * 返回函数执行结果
-   */
-  const toggleSecret = async (id: string) => {
-    if (revealedSecrets[id]) {
-      setRevealedSecrets((current) => {
-        const nextState = { ...current };
-        delete nextState[id];
-        return nextState;
-      });
-      return;
-    }
-
-    try {
-      await ensureSecretLoaded(id);
-    } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    }
-  };
-
-  /**
-   * 函数 `copyToClipboard`
-   *
-   * 作者: gaohongshun
-   *
-   * 时间: 2026-04-02
-   *
-   * # 参数
-   * - id: 参数 id
-   *
-   * # 返回
-   * 返回函数执行结果
-   */
-  const copyToClipboard = async (id: string) => {
-    try {
-      const secret = await ensureSecretLoaded(id);
-      await copyTextToClipboard(secret);
-      toast.success(t("已复制到剪贴板"));
-    } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    }
-  };
-
-  const copyEndpoint = async (endpoint: string) => {
-    try {
-      await copyTextToClipboard(endpoint);
-      toast.success(t("端点已复制"));
-    } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    }
-  };
-
-  const openCcSwitchImportUrl = async (url: string) => {
-    await appClient.openExternalUrl(url);
-  };
-
-  const importToCcSwitch = async (key: (typeof apiKeys)[number]) => {
-    setCcSwitchImportingId(key.id);
-    try {
-      const secret = await ensureSecretLoaded(key.id);
+      if (secretAction.current !== token || document.hidden) return;
+      if (!secret) {
+        toast.error(t("读取密钥失败"));
+        return;
+      }
+      if (action === "reveal") {
+        setRevealedSecrets({ id: key.id, value: secret });
+        return;
+      }
+      if (action === "copy") {
+        await copyTextToClipboard(secret);
+        if (secretAction.current === token) toast.success(t("密钥已复制"));
+        return;
+      }
       const importUrl = buildCcSwitchProviderImportUrl({
         app: "codex",
         name: buildCcSwitchProviderName(key.name, key.id),
@@ -499,16 +435,28 @@ export default function ApiKeysPage() {
         notes: "Imported from CodexManager",
         enabled: true,
       });
-      await openCcSwitchImportUrl(importUrl);
-      toast.success(t("已唤起 ccswitch，请在确认窗口完成导入"));
-    } catch (error: unknown) {
-      toast.error(
-        `${t("唤起 ccswitch 失败")}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+      await appClient.openExternalUrl(importUrl);
+      if (secretAction.current === token) toast.success(t("已唤起 ccswitch，请在确认窗口完成导入"));
+    } catch {
+      // Native errors can echo the entire import URL (including the secret).
+      if (secretAction.current === token) {
+        toast.error(action === "copy" ? t("复制失败") : t("唤起 ccswitch 失败"));
+      }
     } finally {
-      setCcSwitchImportingId(null);
+      if (secretAction.current === token) {
+        secretAction.current = null;
+        setLoadingSecretId(null);
+      }
+    }
+  };
+  const secretActionDisabled = !isServiceReady || !sessionReady || loadingSecretId !== null;
+
+  const copyEndpoint = async (endpoint: string) => {
+    try {
+      await copyTextToClipboard(endpoint);
+      toast.success(t("端点已复制"));
+    } catch {
+      toast.error(t("复制失败"));
     }
   };
 
@@ -526,6 +474,7 @@ export default function ApiKeysPage() {
    * 返回函数执行结果
    */
   const handleDelete = (id: string) => {
+    clearSecrets();
     setDeleteKeyId(id);
   };
 
@@ -621,7 +570,7 @@ export default function ApiKeysPage() {
             <Button
               className="h-9 gap-2 shadow-sm shadow-primary/20"
               onClick={openCreateModal}
-              disabled={!isServiceReady}
+              disabled={!isServiceReady || !sessionReady}
             >
               <Plus className="h-4 w-4" /> {t("创建密钥")}
             </Button>
@@ -669,7 +618,7 @@ export default function ApiKeysPage() {
                 <TableHead>{t("最近调用")}</TableHead>
                 <TableHead>{t("Token / 金额")}</TableHead>
                 <TableHead>{t("状态")}</TableHead>
-                <TableHead className="table-sticky-action-head w-[144px] text-center">
+                <TableHead className="table-sticky-action-head w-[168px] min-w-[168px] text-center">
                   {t("操作")}
                 </TableHead>
               </TableRow>
@@ -705,7 +654,7 @@ export default function ApiKeysPage() {
                 </TableRow>
               ) : (
                 apiKeys.map((key) => {
-                  const revealed = revealedSecrets[key.id];
+                  const revealed = revealedSecrets.id === key.id ? revealedSecrets.value : undefined;
                   const isEnabled = String(key.status).toLowerCase() !== "disabled";
                   const usedTokens = usageByKey[key.id] ?? 0;
                   const usedCostUsd = costByKey[key.id] ?? 0;
@@ -734,8 +683,11 @@ export default function ApiKeysPage() {
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <code
-                            className="inline-block max-w-[180px] truncate whitespace-nowrap rounded border border-primary/5 bg-muted/50 px-2 py-1 font-mono text-[10px] leading-4 text-primary"
-                            title={revealed || key.id}
+                            className={cn(
+                              "inline-block max-w-[180px] rounded border border-primary/5 bg-muted/50 px-2 py-1 font-mono text-[10px] leading-4 text-primary",
+                              revealed ? "whitespace-normal break-all select-all" : "truncate whitespace-nowrap",
+                            )}
+                            title={key.id}
                           >
                             {revealed
                               ? revealed
@@ -747,8 +699,8 @@ export default function ApiKeysPage() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary active:scale-95"
-                            disabled={!isServiceReady}
-                            onClick={() => void toggleSecret(key.id)}
+                            disabled={secretActionDisabled}
+                            onClick={() => revealed ? clearSecrets() : void runSecretAction(key, "reveal")}
                             title={revealed ? t("隐藏密钥") : t("显示密钥")}
                             aria-label={revealed ? t("隐藏密钥") : t("显示密钥")}
                           >
@@ -762,8 +714,8 @@ export default function ApiKeysPage() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary active:scale-95"
-                            disabled={!isServiceReady}
-                            onClick={() => void copyToClipboard(key.id)}
+                            disabled={secretActionDisabled}
+                            onClick={() => void runSecretAction(key, "copy")}
                             title={t("复制密钥")}
                             aria-label={t("复制密钥")}
                           >
@@ -901,10 +853,24 @@ export default function ApiKeysPage() {
                       <TableCell className="table-sticky-action-cell">
                         <div className="table-action-cell gap-1">
                           <Button
+                            type="button"
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-muted-foreground transition-colors hover:text-primary"
-                            disabled={!isServiceReady}
+                            disabled={!isServiceReady || !sessionReady}
+                            onClick={() => useAppStore.getState().navigateShellPath("/logs", {
+                              logTarget: { kind: "key", id: key.id },
+                            })}
+                            title={t("查看该密钥的请求日志")}
+                            aria-label={t("查看该密钥的请求日志")}
+                          >
+                            <ScrollText className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground transition-colors hover:text-primary"
+                            disabled={!isServiceReady || !sessionReady}
                             onClick={() => openEditModal(key.id)}
                             title={t("编辑配置")}
                           >
@@ -914,12 +880,8 @@ export default function ApiKeysPage() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-muted-foreground transition-colors hover:text-primary"
-                            disabled={
-                              !isServiceReady ||
-                              ccSwitchImportingId === key.id ||
-                              loadingSecretId === key.id
-                            }
-                            onClick={() => void importToCcSwitch(key)}
+                            disabled={secretActionDisabled}
+                            onClick={() => void runSecretAction(key, "import")}
                             title={t("导入 ccswitch")}
                             aria-label={t("导入 ccswitch")}
                           >
@@ -942,15 +904,15 @@ export default function ApiKeysPage() {
                                   <DropdownMenuGroup>
                               <DropdownMenuItem
                                 className="gap-2"
-                                disabled={!isServiceReady}
+                                disabled={!isServiceReady || !sessionReady}
                                 onClick={() => openEditModal(key.id)}
                               >
                                 {t("设置模型与推理")}
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 className="gap-2"
-                                disabled={!isServiceReady || ccSwitchImportingId === key.id}
-                                onClick={() => void importToCcSwitch(key)}
+                                disabled={secretActionDisabled}
+                                onClick={() => void runSecretAction(key, "import")}
                               >
                                 <ExternalLink className="h-4 w-4" /> {t("导入 ccswitch")}
                               </DropdownMenuItem>
@@ -977,10 +939,10 @@ export default function ApiKeysPage() {
 
       <ApiKeyModal
         key={serviceAddr || "default"}
-        open={apiKeyModalOpen}
+        open={apiKeyModalOpen && (!editingKeyId || !!editingApiKey)}
         onOpenChange={setApiKeyModalOpen}
         apiKey={editingApiKey}
-        appUsers={billableAppUsers}
+        appUsers={appUsers}
         apiKeyOwner={
           showMemberOwnership && editingApiKey
             ? (ownerByKeyId.get(editingApiKey.id) ?? null)

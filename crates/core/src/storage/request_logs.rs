@@ -1,5 +1,7 @@
 use rusqlite::{params, params_from_iter, types::Value, OptionalExtension, Result, Row};
 
+use sha2::{Digest, Sha256};
+
 use super::key_id_filters::KeyIdSqlFilter;
 use super::request_log_filters::{
     account_join_clause, build_request_log_filters, token_stats_join_clause, RequestLogSqlFilters,
@@ -9,6 +11,23 @@ use super::{
     now_ts, RequestLog, RequestLogPayload, RequestLogQuerySummary, RequestLogTodaySummary,
     RequestTokenStat, Storage,
 };
+
+// One slot per Storage, never shared with member-scoped queries. Store only digests
+// of search input so pasted diagnostics are not retained or printed by Debug.
+#[derive(Debug, PartialEq)]
+struct LogSummaryKey {
+    stamp: (i64, i64, i64),
+    query: [u8; 32],
+    status: [u8; 32],
+    start_ts: Option<i64>,
+    end_ts: Option<i64>,
+}
+
+#[derive(Debug)]
+pub(super) struct CachedLogSummary {
+    key: LogSummaryKey,
+    summary: RequestLogQuerySummary,
+}
 
 const DEFAULT_REQUEST_LOG_RETENTION_DAYS: i64 = 14;
 /// How long a clear or prune deletes payload rows before returning. Rows
@@ -676,9 +695,40 @@ impl Storage {
         if empty_optional_range(start_ts, end_ts) {
             return Ok(empty_request_log_query_summary());
         }
+        let key = self.conn.change_stamp()?.map(|stamp| LogSummaryKey {
+            stamp,
+            query: Sha256::digest(query.unwrap_or_default()).into(),
+            status: Sha256::digest(status_filter.unwrap_or_default()).into(),
+            start_ts,
+            end_ts,
+        });
+        if let Some(key) = &key {
+            if let Some(hit) = self
+                .request_log_summary
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .filter(|entry| entry.key == *key)
+            {
+                return Ok(hit.summary.clone());
+            }
+        }
         let filters =
             self.request_log_filters(query, status_filter, start_ts, end_ts, None, true)?;
-        self.summarize_request_logs_with_filter(filters)
+        let summary = self.summarize_request_logs_with_filter(filters)?;
+        if let Some(key) = key {
+            // A concurrent write may have landed between the stamp and the SELECT.
+            if self.conn.change_stamp()? == Some(key.stamp) {
+                *self
+                    .request_log_summary
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = Some(CachedLogSummary {
+                    key,
+                    summary: summary.clone(),
+                });
+            }
+        }
+        Ok(summary)
     }
 
     pub fn summarize_request_logs_filtered_for_keys(

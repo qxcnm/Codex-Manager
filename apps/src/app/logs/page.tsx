@@ -27,7 +27,7 @@ import { usePageTransitionReady } from "@/hooks/usePageTransitionReady";
 import { useRuntimeCapabilities } from "@/hooks/useRuntimeCapabilities";
 import { useCodexProfileModeStatus } from "@/hooks/useCodexProfileModeStatus";
 import { useI18n } from "@/lib/i18n/provider";
-import { useAppStore } from "@/lib/store/useAppStore";
+import { type LogTarget, useAppStore } from "@/lib/store/useAppStore";
 import { DASHBOARD_ADMIN_USAGE_QUERY_KEY } from "@/hooks/useDashboardAdminUsageSummary";
 import { MEMBER_DASHBOARD_SUMMARY_QUERY_KEY } from "@/hooks/useMemberDashboardSummary";
 import { RequestLogsTabContent } from "./page-sections";
@@ -63,7 +63,7 @@ function getLogRefreshIntervalMs(
   return hasActiveFilter ? LOG_REFRESH_FILTERED_MS : LOG_REFRESH_ACTIVE_MS;
 }
 
-function LogsPageContent() {
+function LogsPageContent({ target }: { target?: LogTarget }) {
   const { t } = useI18n();
   const localDayRange = useLocalDayRange();
   const searchParams = useSearchParams();
@@ -80,10 +80,13 @@ function LogsPageContent() {
   });
   const queryClient = useQueryClient();
   const areLogQueriesEnabled = useDeferredDesktopActivation(serviceStatus.connected);
-  const routeQuery = searchParams.get("query") || "";
+  const routeQuery = target
+    ? target.kind === "error" ? "" : `${target.kind}:=${target.id}`
+    : searchParams.get("query") || "";
+  const showErrors = target ? target.kind === "error" : searchParams.get("status") === "error";
   const [searchInput, setSearchInput] = useState(routeQuery);
   const [search, setSearch] = useState(routeQuery);
-  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [filter, setFilter] = useState<StatusFilter>(showErrors ? "error" : "all");
   const [timePreset, setTimePreset] = useState<TimeRangePreset>("all");
   const [startTimeInput, setStartTimeInput] = useState("");
   const [endTimeInput, setEndTimeInput] = useState("");
@@ -193,7 +196,10 @@ function LogsPageContent() {
     },
     enabled: areLogQueriesEnabled && isPageActive,
     // Returning from a pinned page must advance a relative window even within the default 60s cache lifetime.
-    staleTime: isRolling && page === 1 ? 0 : 60_000,
+    staleTime: (isRolling || target) && page === 1 ? 0 : 60_000,
+    // The app disables mount refetches globally. A new explicit visit must not
+    // silently reuse a previous first page, even for the same key or source.
+    refetchOnMount: target ? "always" : false,
     refetchOnWindowFocus: !pauseRefresh,
     refetchOnReconnect: !pauseRefresh,
     refetchInterval: (query) => {
@@ -383,7 +389,7 @@ function LogsPageContent() {
         ? t("成功请求")
         : filter === "4xx"
           ? t("客户端错误")
-          : t("服务端错误");
+          : filter === "error" ? t("异常请求") : t("服务端错误");
   const currentTimeRangeLabel =
     timePreset === "30m"
       ? t("最近30分钟")
@@ -508,9 +514,10 @@ function LogsPageContent() {
 }
 
 export default function LogsPage() {
+  const visit = useAppStore((state) => state.logVisit);
   return (
     <Suspense fallback={<LogsPageSkeleton />}>
-      <LogsPageContent />
+      <LogsPageContent key={visit?.sequence ?? 0} target={visit?.target} />
     </Suspense>
   );
 }

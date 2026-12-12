@@ -30,4 +30,34 @@ export const EN_API_KEYS_MESSAGES: MessageCatalog = {
     "After the limit is reached, new requests using this platform key will be rejected. In-flight requests continue to be counted by their final actual usage.",
   按: "By",
   参考估算: "Reference estimate",
+  "配置网关访问凭据，可按需设置模型、推理等级和额度。":
+    "Configure gateway credentials and optionally set a model, reasoning effort, and quota.",
+  "未收到密钥 ID，请先刷新列表确认创建结果，避免重复创建。":
+    "No key ID was returned. Refresh the list to check whether the key was created before trying again.",
+  "搜索模型名称或标识":
+    "Search by model name or ID",
+  "清空模型搜索":
+    "Clear model search",
+  "自定义 API Key 中不能包含空白或控制字符。":
+    "Custom API keys cannot contain whitespace or control characters.",
+  "自定义 API Key 不能超过 512 个 UTF-8 字节。":
+    "Custom API keys cannot exceed 512 bytes in UTF-8.",
+  "自定义 API Key 已存在，请更换或留空自动生成。":
+    "This API key already exists. Use a different key or leave the field blank to generate one.",
+  "请输入正数，使用小数点分隔；留空表示不限额。":
+    "Enter a positive number with a decimal point if needed. Leave blank for no limit.",
+  "折算后额度须在 1 至 9,007,199,254,740,991 Token 之间。":
+    "The converted limit must be between 1 and 9,007,199,254,740,991 tokens.",
+  "图片专用模型不能作为文本主模型，请选择文本模型或跟随请求。":
+    "Image-only models cannot be the primary text model. Choose a text model or follow the request.",
+  "当前归属成员不可用":
+    "Current owner unavailable",
+  "暂无可分配的活跃成员。":
+    "No active members are available for assignment.",
+  "保存密钥失败，请检查配置和服务连接。":
+    "Could not save the key. Check the configuration and service connection.",
+  "密钥已保存，归属设置失败。请编辑该密钥重新分配。":
+    "Key saved, but assigning the owner failed. Edit this key to retry assignment.",
+  "密钥已保存，列表刷新失败，请手动刷新。":
+    "Key saved, but the list could not be refreshed. Refresh it manually.",
 };

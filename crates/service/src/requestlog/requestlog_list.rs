@@ -291,11 +291,6 @@ pub(crate) fn request_log_list_with_summary_result(
     }
 }
 
-pub(crate) fn request_log_page_total_matches_filter_summary(params: &RequestLogListParams) -> bool {
-    let params = NormalizedRequestLogParams::from_params(params.clone());
-    params.query.is_some() || params.status_filter.is_some()
-}
-
 pub(crate) fn read_request_log_page_for_key_ids_with_storage(
     storage: &Storage,
     params: RequestLogListParams,
@@ -426,7 +421,7 @@ pub(crate) fn normalize_status_filter(value: Option<String>) -> Option<String> {
     let normalized = value.unwrap_or_default().trim().to_ascii_lowercase();
     match normalized.as_str() {
         "" | "all" => None,
-        "2xx" | "4xx" | "5xx" => Some(normalized),
+        "2xx" | "4xx" | "5xx" | "error" => Some(normalized),
         _ => None,
     }
 }

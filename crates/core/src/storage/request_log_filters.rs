@@ -267,6 +267,9 @@ fn append_status_filter_clause(
             params.push(Value::Integer(400));
             params.push(Value::Integer(499));
         }
+        "error" => {
+            clauses.push("(r.status_code >= 400 OR TRIM(COALESCE(r.error, '')) <> '')".into());
+        }
         "5xx" => {
             clauses.push("r.status_code >= ?".to_string());
             params.push(Value::Integer(500));

@@ -651,6 +651,8 @@ export const EN_MESSAGES: MessageCatalog = {
   总日志: "Total logs",
   "2XX 成功": "2XX Success",
   "状态码 200-299": "Status 200-299",
+  查看该密钥的请求日志: "View request logs for this key",
+  查看该来源的请求日志: "View request logs for this source",
   异常请求: "Failed requests",
   "4xx / 5xx 或显式错误": "4xx / 5xx or explicit errors",
   请求时间线: "Request timeline",

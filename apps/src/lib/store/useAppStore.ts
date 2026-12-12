@@ -16,6 +16,8 @@ import {
 import { buildStaticRouteUrl } from "../utils/static-routes";
 import { DEFAULT_GATEWAY_TRANSPORT_VALUES } from "../gateway/transport-settings";
 
+export type LogTarget = { kind: "error" } | { kind: "key" | "source_id"; id: string };
+
 interface AppState {
   serviceStatus: ServiceStatus;
   appSettings: AppSettings;
@@ -24,6 +26,9 @@ interface AppState {
   isCodexCliGuideOpen: boolean;
   currentShellPath: TopLevelRoutePath;
   openShellTabs: TopLevelRoutePath[];
+  // Keep internal IDs out of URLs, history and persisted settings. A new visit
+  // resets the log panel even when targeting the same ID twice.
+  logVisit: { sequence: number; target: LogTarget } | null;
   
   setServiceStatus: (status: Partial<ServiceStatus>) => void;
   setAppSettings: (settings: Partial<AppSettings>) => void;
@@ -33,7 +38,7 @@ interface AppState {
   openCodexCliGuide: () => void;
   closeCodexCliGuide: () => void;
   syncShellPathFromLocation: (path: string) => void;
-  navigateShellPath: (path: string, options?: { replace?: boolean }) => void;
+  navigateShellPath: (path: string, options?: { replace?: boolean; logTarget?: LogTarget }) => void;
   pruneShellTabs: (allowedPaths: string[], fallbackPath: string) => void;
   closeShellTab: (path: string) => TopLevelRoutePath | null;
 }
@@ -163,6 +168,7 @@ export const useAppStore = create<AppState>((set) => ({
   isCodexCliGuideOpen: false,
   currentShellPath: initialShellPath,
   openShellTabs: [initialShellPath],
+  logVisit: null,
 
   setServiceStatus: (status) =>
     set((state) =>
@@ -233,6 +239,9 @@ export const useAppStore = create<AppState>((set) => ({
       return {
         currentShellPath: nextPath,
         openShellTabs: nextTabs,
+        logVisit: nextPath === "/logs" && options?.logTarget
+          ? { sequence: (state.logVisit?.sequence ?? 0) + 1, target: options.logTarget }
+          : state.logVisit,
       };
     }),
 
@@ -273,6 +282,7 @@ export const useAppStore = create<AppState>((set) => ({
       return {
         currentShellPath: nextCurrent,
         openShellTabs: normalizedTabs,
+        logVisit: normalizedTabs.includes("/logs") ? state.logVisit : null,
       };
     }),
 
@@ -310,6 +320,7 @@ export const useAppStore = create<AppState>((set) => ({
 
       return {
         currentShellPath: nextActivePath ?? state.currentShellPath,
+        logVisit: normalizedPath === "/logs" ? null : state.logVisit,
         openShellTabs: nextTabs,
       };
     });

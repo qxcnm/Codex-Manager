@@ -11,6 +11,7 @@ import {
 } from "@/lib/dashboard/format";
 import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
+import { useAppStore } from "@/lib/store/useAppStore";
 import { buildStaticRouteUrl } from "@/lib/utils/static-routes";
 
 interface DashboardGatewayStatusProps {
@@ -123,7 +124,14 @@ export function DashboardGatewayStatus({
             </div>
           </div>
           <a
-            href={buildStaticRouteUrl(actionHref)}
+            href={buildStaticRouteUrl(actionHref, directMode ? "" : "?status=error")}
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+              event.preventDefault();
+              useAppStore.getState().navigateShellPath(actionHref, {
+                logTarget: directMode ? undefined : { kind: "error" },
+              });
+            }}
             className={cn(
               buttonVariants({ size: "lg" }),
               "command-center-primary-action h-8 min-w-[124px] shrink-0 rounded-md px-3 text-sm",

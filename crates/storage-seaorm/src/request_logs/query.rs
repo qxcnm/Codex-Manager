@@ -85,6 +85,23 @@ mod tests {
         assert_eq!(page.len(), 1);
         assert_eq!(page[0].input_tokens, Some(10));
         assert_eq!(page[0].error, None);
+        let mut errors = RequestLogFilter {
+            status: Some("error".into()),
+            ..own.clone()
+        };
+        assert_eq!(
+            RequestLogsRepository::count_filtered(db, &errors)
+                .await
+                .unwrap(),
+            1
+        );
+        errors.key_ids = None;
+        assert_eq!(
+            RequestLogsRepository::count_filtered(db, &errors)
+                .await
+                .unwrap(),
+            2
+        );
         let mut searched = own.clone();
         for query in [
             "upstream_model:private",
@@ -214,14 +231,20 @@ impl Parameters {
     }
     fn compare(&mut self, field: &str, exact: bool, value: &str) -> String {
         let parameter = self.bind(value);
-        format!(
-            "COALESCE({field}, '') {} {parameter}",
-            if exact { "=" } else { "LIKE" }
-        )
+        if exact {
+            // The query parser rejects empty exact values. Keep indexed columns bare.
+            format!("{field} = {parameter}")
+        } else {
+            format!("COALESCE({field}, '') LIKE {parameter}")
+        }
     }
 }
 
-fn filters(backend: DatabaseBackend, filter: &RequestLogFilter) -> (String, Parameters) {
+fn filters(
+    backend: DatabaseBackend,
+    filter: &RequestLogFilter,
+    include_usage: bool,
+) -> (String, Parameters) {
     let mut params = Parameters {
         backend,
         values: Vec::new(),
@@ -238,13 +261,26 @@ fn filters(backend: DatabaseBackend, filter: &RequestLogFilter) -> (String, Para
     } else {
         vec!["r.account_id"]
     };
-    let query_condition = match parse_request_log_query(filter.query.as_deref()) {
+    let query = parse_request_log_query(filter.query.as_deref());
+    let mut tables = String::from("FROM request_logs r");
+    if include_usage || matches!(query, RequestLogQuery::GlobalLike(_)) {
+        tables.push_str(" LEFT JOIN request_token_stats t ON t.request_log_id=r.id");
+    }
+    if admin
+        && matches!(
+            query,
+            RequestLogQuery::GlobalLike(_)
+                | RequestLogQuery::AccountLike(_)
+                | RequestLogQuery::AccountExact(_)
+        )
+    {
+        tables.push_str(" LEFT JOIN accounts a ON a.id=r.account_id");
+    }
+    let exact_account = matches!(query, RequestLogQuery::AccountExact(_));
+    let query_condition = match query {
         RequestLogQuery::All => None,
         RequestLogQuery::AccountLike(value) | RequestLogQuery::AccountExact(value) => {
-            let exact = matches!(
-                parse_request_log_query(filter.query.as_deref()),
-                RequestLogQuery::AccountExact(_)
-            );
+            let exact = exact_account;
             Some(
                 account_fields
                     .iter()
@@ -345,6 +381,9 @@ fn filters(backend: DatabaseBackend, filter: &RequestLogFilter) -> (String, Para
     match filter.status.as_deref() {
         Some("2xx") => clauses.push("r.status_code BETWEEN 200 AND 299".into()),
         Some("4xx") => clauses.push("r.status_code BETWEEN 400 AND 499".into()),
+        Some("error") => {
+            clauses.push("(r.status_code >= 400 OR TRIM(COALESCE(r.error,'')) <> '')".into())
+        }
         Some("5xx") => clauses.push("r.status_code >= 500".into()),
         _ => {}
     }
@@ -367,7 +406,7 @@ fn filters(backend: DatabaseBackend, filter: &RequestLogFilter) -> (String, Para
             ));
         }
     }
-    (format!("FROM request_logs r LEFT JOIN request_token_stats t ON t.request_log_id=r.id LEFT JOIN accounts a ON a.id=r.account_id WHERE {}",clauses.join(" AND ")), params)
+    (format!("{tables} WHERE {}", clauses.join(" AND ")), params)
 }
 fn route_private(column: &str) -> bool {
     matches!(
@@ -422,7 +461,7 @@ impl RequestLogsRepository {
         limit: u64,
     ) -> Result<Vec<RequestLog>, DbErr> {
         let backend = db.get_database_backend();
-        let (clause, mut params) = filters(backend, filter);
+        let (clause, mut params) = filters(backend, filter, true);
         let limit_param = params.bind(limit.min(MAX_PAGE_SIZE) as i64);
         let offset_param = params.bind(offset.min(i64::MAX as u64) as i64);
         let token_columns = [
@@ -458,7 +497,7 @@ impl RequestLogsRepository {
         filter: &RequestLogFilter,
     ) -> Result<i64, DbErr> {
         let backend = db.get_database_backend();
-        let (clause, params) = filters(backend, filter);
+        let (clause, params) = filters(backend, filter, false);
         db.query_one(Statement::from_sql_and_values(
             backend,
             format!("SELECT COUNT(*) AS count {clause}"),
@@ -474,7 +513,7 @@ impl RequestLogsRepository {
         filter: &RequestLogFilter,
     ) -> Result<RequestLogQuerySummary, DbErr> {
         let backend = db.get_database_backend();
-        let (clause, params) = filters(backend, filter);
+        let (clause, params) = filters(backend, filter, true);
         // SUM(BIGINT) is NUMERIC on PostgreSQL and DECIMAL on MySQL. Cast its
         // bounded counters explicitly so every driver decodes the same i64.
         let integer = if backend == DatabaseBackend::MySql {
