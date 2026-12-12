@@ -115,6 +115,7 @@ function AccountsPageContent({ serviceAddr }: AccountsPageContentProps) {
     warmupAccounts,
     isRefreshingAccountId,
     isRefreshingAllAccounts,
+    isImporting,
     isExporting,
     isWarmingUpAccounts,
     isRefreshingRtAccountId,
@@ -235,12 +236,15 @@ function AccountsPageContent({ serviceAddr }: AccountsPageContentProps) {
       : "ZIP";
 
   const filteredAccounts = useMemo(() => {
+    const needle = search.trim().toLowerCase();
     return accounts.filter((account) => {
       const matchSearch =
-        !search ||
-        account.name.toLowerCase().includes(search.toLowerCase()) ||
-        account.groupName.toLowerCase().includes(search.toLowerCase()) ||
-        account.id.toLowerCase().includes(search.toLowerCase());
+        !needle ||
+        account.name.toLowerCase().includes(needle) ||
+        account.groupName.toLowerCase().includes(needle) ||
+        account.id.toLowerCase().includes(needle) ||
+        account.note?.toLowerCase().includes(needle) ||
+        account.tags.some((tag) => tag.toLowerCase().includes(needle));
       const matchPlan =
         planFilter === "all" || normalizeAccountPlanKey(account) === planFilter;
       const matchStatus =
@@ -1085,6 +1089,7 @@ const toggleCleanupStatus = (rawStatus: string) => {
       isRefreshingAccountId={isRefreshingAccountId}
       isRefreshingRtAccountId={isRefreshingRtAccountId}
       isRefreshingAllRtAccounts={isRefreshingAllRtAccounts}
+      isImporting={isImporting}
       isExporting={isExporting}
       isWarmingUpAccounts={isWarmingUpAccounts}
       isDeletingMany={isDeletingMany}

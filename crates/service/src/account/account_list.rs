@@ -7,7 +7,7 @@ use codexmanager_core::{
         ProxyProfile, UsageSnapshotRecord,
     },
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::account_plan::resolve_effective_account_plan;
 use crate::storage_helpers::open_storage;
@@ -93,10 +93,9 @@ pub(crate) fn read_accounts() -> Result<AccountListResult, String> {
     let storage = open_storage().ok_or_else(|| "open storage failed".to_string())?;
     let storage = &crate::account::remote_storage::AccountStorage::new(&storage);
     let db_path = std::env::var("CODEXMANAGER_DB_PATH").unwrap_or_else(|_| "<unset>".to_string());
-    let mut accounts = storage
+    let accounts = storage
         .list_account_summary_rows()
         .map_err(|err| format!("list accounts failed: {err}"))?;
-    resolve_generated_import_labels(&storage, &mut accounts);
     let total = accounts.len() as i64;
     let context = build_account_summary_context_from_rows(&storage, accounts)?;
     let items = context.items;
@@ -119,35 +118,6 @@ pub(crate) fn read_accounts() -> Result<AccountListResult, String> {
         page: 1,
         page_size,
     })
-}
-
-fn resolve_generated_import_labels(
-    storage: &codexmanager_core::storage::Storage,
-    accounts: &mut [AccountListSummaryRow],
-) {
-    let storage = &crate::account::remote_storage::AccountStorage::new(storage);
-    for account in accounts {
-        if !super::import::is_generated_import_label(&account.label) {
-            continue;
-        }
-        let token = match storage.find_token_by_account_id(&account.id) {
-            Ok(Some(token)) => token,
-            Ok(None) => continue,
-            Err(err) => {
-                log::warn!(
-                    "event=account_list_import_label_resolution_failed account_id={} error={}",
-                    account.id,
-                    err
-                );
-                continue;
-            }
-        };
-        if let Some(label) =
-            super::import::token_display_label(&token.id_token, &token.access_token)
-        {
-            account.label = label;
-        }
-    }
 }
 
 /// 函数 `to_account_summary_with_reason`
@@ -342,8 +312,8 @@ fn load_account_summary_setup(
         .map_err(|err| format!("load account proxy settings failed: {err}"))?;
     let proxy_profile_ids = proxy_settings
         .iter()
-        .filter_map(|item| item.proxy_profile_id.clone())
-        .collect::<Vec<_>>();
+        .filter_map(|item| item.proxy_profile_id.as_deref())
+        .collect::<HashSet<_>>();
     let proxy_profiles = if proxy_profile_ids.is_empty() {
         HashMap::new()
     } else {
@@ -351,7 +321,7 @@ fn load_account_summary_setup(
             .list_proxy_profiles()
             .map_err(|err| format!("load proxy profiles failed: {err}"))?
             .into_iter()
-            .filter(|profile| proxy_profile_ids.iter().any(|id| id == &profile.id))
+            .filter(|profile| proxy_profile_ids.contains(profile.id.as_str()))
             .map(|profile| (profile.id.clone(), profile))
             .collect::<HashMap<String, ProxyProfile>>()
     };
@@ -472,12 +442,17 @@ where
     let status_reason = status_reasons.get(&account_id).cloned();
     let preferred = preferred_account_id.is_some_and(|id| id == account_id);
     let subscription = subscriptions.get(&account_id);
-    let plan = resolve_effective_account_plan(
-        tokens.get(&account_id),
-        usages.get(&account_id).copied(),
-        subscription,
-    );
-    let has_token = tokens.contains_key(&account_id);
+    let token = tokens.get(&account_id);
+    let label = if super::import::is_generated_import_label(&label) {
+        token
+            .and_then(|t| super::import::token_display_label(&t.id_token, &t.access_token))
+            .unwrap_or(label)
+    } else {
+        label
+    };
+    let plan =
+        resolve_effective_account_plan(token, usages.get(&account_id).copied(), subscription);
+    let has_token = token.is_some();
     let account_metadata = metadata.get(&account_id);
     let quota_override = quota_overrides.get(&account_id);
     let proxy_setting = proxy_settings.get(&account_id);

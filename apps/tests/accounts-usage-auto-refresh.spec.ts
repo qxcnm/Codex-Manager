@@ -88,6 +88,11 @@ test("accounts page refreshes usage after backend polling writes a new snapshot"
   page,
 }) => {
   let usageListCount = 0;
+  let startupCount = 0;
+  let refreshCount = 0;
+  let importCount = 0;
+  let finishImport!: () => void;
+  const importing = new Promise<void>((resolve) => { finishImport = resolve; });
   let newSnapshotAvailable = false;
 
   await page.route("**/api/runtime**", async (route) => {
@@ -144,6 +149,23 @@ test("accounts page refreshes usage after backend polling writes a new snapshot"
       });
       return;
     }
+    if (method === "startup/snapshot") {
+      startupCount++;
+      return ok({});
+    }
+    if (method === "account/import") {
+      importCount++;
+      await importing;
+      return ok({
+        total: 1, updated: 1, failed: 0,
+        usage_refresh_account_ids: [OLD_USAGE.accountId],
+        queued_usage_refresh_account_ids: [],
+      });
+    }
+    if (method === "account/usage/refresh") {
+      refreshCount++;
+      return ok({});
+    }
     if (method === "account/list") {
       await ok({
         items: [
@@ -153,6 +175,7 @@ test("accounts page refreshes usage after backend polling writes a new snapshot"
             label: "auto-refresh@example.com",
             plan_type: "plus",
             status: "active",
+            note: "Office A",
             sort: 0,
           },
           {
@@ -161,6 +184,7 @@ test("accounts page refreshes usage after backend polling writes a new snapshot"
             label: "newer-snapshot@example.com",
             plan_type: "plus",
             status: "active",
+            tags: ["Design"],
             sort: 1,
           },
         ],
@@ -207,16 +231,47 @@ test("accounts page refreshes usage after backend polling writes a new snapshot"
     .first();
 
   await expect(row.getByText("85%", { exact: true }).first()).toBeVisible();
+  expect(startupCount).toBe(0);
+  const before = usageListCount;
   newSnapshotAvailable = true;
   await page.evaluate(() => {
-    window.dispatchEvent(
-      new CustomEvent("usage-refresh-completed", {
-        detail: { source: "polling", processed: 1, total: 2 },
-      })
-    );
+    for (let i = 0; i < 20; i++) {
+      window.dispatchEvent(
+        new CustomEvent("usage-refresh-completed", {
+          detail: { source: "polling", processed: i + 1, total: 20 },
+        }),
+      );
+    }
   });
   await expect(row.getByText("60%", { exact: true }).first()).toBeVisible({
     timeout: 2_000,
   });
-  expect(usageListCount).toBeGreaterThanOrEqual(2);
+  expect(usageListCount).toBe(before + 1);
+
+  const search = page.getByPlaceholder("账号、编号、分组、备注或标签");
+  const newer = page.locator("tbody tr").filter({ hasText: "newer-snapshot@example.com" });
+  await search.fill("  OFFICE a  ");
+  await expect(newer).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await search.fill("design");
+  await expect(newer).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await search.clear();
+  await expect(row).toBeVisible();
+
+  await page.getByText("账号操作", { exact: true }).click();
+  const picker = page.waitForEvent("filechooser");
+  await page.getByText("选择文件导入").click();
+  await (await picker).setFiles({
+    name: "account.json", mimeType: "application/json", buffer: Buffer.from('{"fixture":1}'),
+  });
+  await expect(page.getByText("导入中...", { exact: true })).toBeVisible();
+  await page.getByText("导入中...", { exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /选择文件导入/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  finishImport();
+  await expect(page.getByText(/未新增自动刷新任务/).first()).toBeVisible();
+  expect(importCount).toBe(1);
+  expect(refreshCount).toBe(0);
+  expect(startupCount).toBe(0);
 });

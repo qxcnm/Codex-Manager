@@ -30,6 +30,7 @@ const RUNTIME_ENV_KEYS: &[&str] = &[
     "CODEXMANAGER_PROXY_LIST",
     "CODEXMANAGER_ACCOUNT_MAX_INFLIGHT",
     "CODEXMANAGER_UPSTREAM_CONNECT_TIMEOUT_SECS",
+    "CODEXMANAGER_REQUEST_GATE_SPLIT_STREAM",
     "CODEXMANAGER_REQUEST_GATE_WAIT_TIMEOUT_MS",
     "CODEXMANAGER_Q03_ENV_ROUND",
     "CODEXMANAGER_QUOTA_GUARD_ENABLED",
@@ -478,6 +479,50 @@ fn standalone_gateway_setter_does_not_publish_on_failure(connection: &Connection
     allow_writes(connection);
 }
 
+fn request_gate_split_stream_override_is_atomic(connection: &Connection) {
+    const KEY: &str = "CODEXMANAGER_REQUEST_GATE_SPLIT_STREAM";
+    const WAIT: &str = "CODEXMANAGER_REQUEST_GATE_WAIT_TIMEOUT_MS";
+    let initial = runtime_snapshot();
+    let item = initial["envOverrideCatalog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["key"] == KEY)
+        .expect("request gate split stream setting");
+    assert_eq!(item["scope"], "service");
+    assert_eq!(item["applyMode"], "runtime");
+    assert_eq!(item["defaultValue"], "0");
+    assert_eq!(item["riskLevel"], "high");
+    assert_eq!(item["effectScope"], "request-semantic");
+    assert!(item["safetyNote"].as_str().unwrap().contains("无会话依赖"));
+    assert_eq!(initial["envOverrides"][KEY], "0");
+    assert_eq!(initial["envOverrides"][WAIT], "0");
+
+    let enabled = save(json!({"envOverrides": {(KEY): " On "}}));
+    assert_eq!(enabled["envOverrides"][KEY], "1");
+    assert_eq!(std::env::var(KEY).as_deref(), Ok("1"));
+    let overrides: Value =
+        serde_json::from_str(&rows(connection)[service::APP_SETTING_ENV_OVERRIDES_KEY].0).unwrap();
+    assert_eq!(overrides[KEY], "1");
+    // Saving the full editor snapshot must not introduce a timeout on restart.
+    assert_eq!(overrides[WAIT], "0");
+
+    let err = assert_rejected_without_changes(
+        connection,
+        json!({"envOverrides": {(KEY): "invalid"}, "updateAutoCheck": false}),
+    );
+    assert!(err.contains(KEY));
+
+    save(json!({"envOverrides": {(WAIT): "17"}}));
+    let reset = save(json!({"envOverrides": {(KEY): ""}}));
+    assert_eq!(reset["envOverrides"][WAIT], "17");
+    assert_eq!(std::env::var(WAIT).as_deref(), Ok("17"));
+    assert_eq!(reset["envOverrides"][KEY], "0");
+    assert_eq!(std::env::var(KEY).as_deref(), Ok("0"));
+    let restored = save(json!({"envOverrides": {(WAIT): ""}}));
+    assert_eq!(restored["envOverrides"][WAIT], "0");
+}
+
 fn explicit_settings_and_environment_changes_do_not_overwrite_each_other(connection: &Connection) {
     baseline();
     save(json!({
@@ -730,6 +775,7 @@ fn run_contract_suite(path: &Path) {
     concurrent_reads_do_not_overwrite_committed_patches(&connection);
     standalone_gateway_setter_does_not_publish_on_failure(&connection);
     explicit_settings_and_environment_changes_do_not_overwrite_each_other(&connection);
+    request_gate_split_stream_override_is_atomic(&connection);
     concurrent_web_auth_reads_never_observe_open_access();
     final_web_security_target_and_lock_are_preserved(&connection);
 }

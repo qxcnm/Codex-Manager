@@ -1597,6 +1597,27 @@ fn header_value_present(value: Option<&str>) -> bool {
     value.map(str::trim).is_some_and(|value| !value.is_empty())
 }
 
+// Inspect only client-provided anchors. The compatibility rewrite can derive
+// both a conversation ID and a prompt cache key from the platform key alone.
+fn has_client_thread_anchor(
+    headers: &super::super::IncomingHeaderSnapshot,
+    meta: &ParsedRequestMetadata,
+    body: Option<&Value>,
+) -> bool {
+    headers.conversation_id().is_some()
+        || headers.session_id().is_some()
+        || headers.session_affinity().is_some()
+        || headers.turn_state().is_some()
+        || headers.parent_thread_id().is_some()
+        || meta.has_previous_response_id
+        || meta.has_prompt_cache_key
+        || body.is_some_and(|value| {
+            ["conversation", "conversation_id", "session_id", "thread_id"]
+                .iter()
+                .any(|key| value.get(key).is_some_and(|id| !id.is_null()))
+        })
+}
+
 fn is_turn_state_only_anchor(incoming_headers: &super::super::IncomingHeaderSnapshot) -> bool {
     !header_value_present(incoming_headers.conversation_id())
         && !header_value_present(incoming_headers.session_id())
@@ -2001,6 +2022,11 @@ pub(super) fn build_local_validation_result(
         .as_ref()
         .map(super::super::parse_request_metadata_from_value)
         .unwrap_or_default();
+    let has_client_thread_anchor = has_client_thread_anchor(
+        &incoming_headers,
+        &initial_request_meta,
+        initial_request_value.as_ref(),
+    );
     let native_codex_client = is_native_codex_client_request(&incoming_headers);
     let native_image_model_override = super::native_images::resolve_model_override(
         &storage,
@@ -2149,6 +2175,7 @@ pub(super) fn build_local_validation_result(
             passthrough_body: Bytes::from(rewritten_body.clone()),
             body: Bytes::from(rewritten_body),
             is_stream,
+            has_client_thread_anchor,
             has_prompt_cache_key,
             request_shape,
             protocol_type: effective_protocol_type.to_string(),
@@ -2606,6 +2633,7 @@ pub(super) fn build_local_validation_result(
         passthrough_body: Bytes::from(passthrough_body),
         body: Bytes::from(body),
         is_stream,
+        has_client_thread_anchor,
         has_prompt_cache_key,
         request_shape,
         protocol_type: effective_protocol_type.to_string(),

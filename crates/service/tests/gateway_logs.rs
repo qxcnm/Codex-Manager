@@ -22,6 +22,8 @@ mod protocol_error_passthrough;
 mod protocol_response_edges;
 #[path = "gateway_logs/protocol_roundtrip.rs"]
 mod protocol_roundtrip;
+#[path = "gateway_logs/request_gate.rs"]
+mod request_gate;
 #[path = "gateway_logs/retry_logging.rs"]
 mod retry_logging;
 #[path = "gateway_logs/stream_timeout_failover.rs"]

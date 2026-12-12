@@ -201,6 +201,28 @@ fn image_models_use_concrete_defaults_instead_of_auto() {
     assert_eq!(current_codex_image_tool_model(), "gpt-image-2.5-flare");
 }
 
+#[test]
+fn request_gate_split_stream_defaults_off_and_reloads_independently() {
+    let _lock = crate::test_env_guard();
+    let _reload_guard = RuntimeConfigReloadGuard;
+    let _split_guard = EnvGuard::clear(ENV_REQUEST_GATE_SPLIT_STREAM);
+    let _timeout_guard = EnvGuard::set(ENV_REQUEST_GATE_WAIT_TIMEOUT_MS, "17");
+
+    reload_from_env();
+    assert!(!request_gate_split_stream());
+    for (value, expected) in [
+        ("1", true),
+        ("0", false),
+        (" On ", true),
+        ("invalid", false),
+    ] {
+        std::env::set_var(ENV_REQUEST_GATE_SPLIT_STREAM, value);
+        reload_from_env();
+        assert_eq!(request_gate_split_stream(), expected, "{value}");
+        assert_eq!(request_gate_wait_timeout(), Some(Duration::from_millis(17)));
+    }
+}
+
 /// 函数 `reload_from_env_defaults_keep_request_gate_legacy_unbounded`
 ///
 /// 作者: gaohongshun

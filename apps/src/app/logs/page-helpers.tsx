@@ -41,25 +41,13 @@ export function fromDateTimeLocalValue(value: string): number | null {
   return Math.floor(parsed.getTime() / 1000);
 }
 
-export function buildFixedTimePreset(
-  preset: Exclude<TimeRangePreset, "all" | "custom">,
-  localDayStartTs: number,
-  localDayEndTs: number,
-): { startInput: string; endInput: string } {
-  if (preset === "today") {
-    return {
-      startInput: toDateTimeLocalValue(localDayStartTs),
-      endInput: toDateTimeLocalValue(localDayEndTs),
-    };
-  }
+const rollingDurations = { "30m": 1800, "2h": 7200, "24h": 86400 };
 
-  const nowTs = Math.floor(Date.now() / 1000);
-  const durationSeconds =
-    preset === "30m" ? 30 * 60 : preset === "2h" ? 2 * 60 * 60 : 24 * 60 * 60;
-  return {
-    startInput: toDateTimeLocalValue(nowTs - durationSeconds),
-    endInput: toDateTimeLocalValue(nowTs),
-  };
+export function rollingLogRange(preset: TimeRangePreset) {
+  if (preset === "all" || preset === "today" || preset === "custom") return null;
+  // Request-log storage uses [start, end), so include the current second.
+  const endTs = Math.floor(Date.now() / 1000) + 1;
+  return { startTs: endTs - rollingDurations[preset], endTs };
 }
 
 export function getStatusBadge(statusCode: number | null) {

@@ -22,6 +22,7 @@ pub(super) struct LocalValidationResult {
     pub(super) passthrough_body: Bytes,
     pub(super) body: Bytes,
     pub(super) is_stream: bool,
+    pub(super) has_client_thread_anchor: bool,
     pub(super) has_prompt_cache_key: bool,
     pub(super) request_shape: Option<String>,
     pub(super) protocol_type: String,

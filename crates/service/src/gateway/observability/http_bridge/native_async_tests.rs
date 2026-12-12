@@ -614,7 +614,9 @@ fn deferred_disconnect_drain_keeps_request_gate_until_accounting_completes() {
             let (mut request, receiver) = request();
             let gate =
                 crate::gateway::request_gate_lock("native-async-gate", "/v1/responses", None);
-            request.hold_until_complete(gate.try_acquire().unwrap().unwrap());
+            use crate::gateway::request_gate::RequestGateLane;
+            use futures_util::FutureExt;
+            request.hold_until_complete(gate.acquire(RequestGateLane::Stream).await);
             let (started, accounting_started) = tokio::sync::oneshot::channel();
             let (finish, accounting_finish) = std::sync::mpsc::channel();
             defer_upstream_response(
@@ -645,7 +647,10 @@ fn deferred_disconnect_drain_keeps_request_gate_until_accounting_completes() {
             let mut body = response.into_body().into_data_stream();
             assert_eq!(body.next().await.unwrap().unwrap(), COMPLETED_USAGE);
             accounting_started.await.unwrap();
-            assert!(gate.try_acquire().unwrap().is_none());
+            assert!(gate
+                .acquire(RequestGateLane::Exclusive)
+                .now_or_never()
+                .is_none());
             // A closed HTTP body cannot keep Hyper's graceful shutdown alive.
             drop(body);
             let mut draining = Box::pin(drain_deferred_responses());
@@ -658,6 +663,9 @@ fn deferred_disconnect_drain_keeps_request_gate_until_accounting_completes() {
             tokio::time::timeout(Duration::from_secs(2), draining)
                 .await
                 .expect("shutdown drains detached accounting");
-            assert!(gate.try_acquire().unwrap().is_some());
+            assert!(gate
+                .acquire(RequestGateLane::Exclusive)
+                .now_or_never()
+                .is_some());
         });
 }

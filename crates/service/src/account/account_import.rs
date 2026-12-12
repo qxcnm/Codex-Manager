@@ -33,6 +33,7 @@ pub(crate) struct AccountImportResult {
     errors: Vec<AccountImportError>,
     imported_account_ids: Vec<String>,
     usage_refresh_account_ids: Vec<String>,
+    queued_usage_refresh_account_ids: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -416,6 +417,7 @@ fn import_account_auth_json_with_storage(
         errors: Vec::new(),
         imported_account_ids: Vec::new(),
         usage_refresh_account_ids: Vec::new(),
+        queued_usage_refresh_account_ids: Vec::new(),
     };
     let mut progress = AccountImportProgress::new();
     let batch_size = import_batch_size();
@@ -430,7 +432,6 @@ fn import_account_auth_json_with_storage(
                     &mut progress,
                     items,
                     batch_size,
-                    enqueue_usage_refresh,
                 );
             }
             Err(err) => {
@@ -440,6 +441,15 @@ fn import_account_auth_json_with_storage(
     }
 
     progress.finish();
+    // Queue only once per account, after its last update in this import.
+    if enqueue_usage_refresh {
+        result.queued_usage_refresh_account_ids = result
+            .usage_refresh_account_ids
+            .iter()
+            .filter(|id| crate::usage_refresh::enqueue_usage_refresh_after_account_add(id))
+            .cloned()
+            .collect();
+    }
     Ok(result)
 }
 
@@ -485,7 +495,6 @@ fn import_items_in_batches(
     progress: &mut AccountImportProgress,
     items: Vec<Value>,
     batch_size: usize,
-    enqueue_usage_refresh: bool,
 ) {
     let storage = &crate::account::remote_storage::AccountStorage::new(storage);
     if items.is_empty() {
@@ -504,31 +513,17 @@ fn import_items_in_batches(
                     } else {
                         result.updated += 1;
                     }
-                    if !result
-                        .imported_account_ids
-                        .iter()
-                        .any(|id| id == &imported.account_id)
-                    {
+                    if progress.seen_imports.insert(imported.account_id.clone()) {
                         result
                             .imported_account_ids
                             .push(imported.account_id.clone());
                     }
                     if imported.supports_usage_refresh
-                        && !result
-                            .usage_refresh_account_ids
-                            .iter()
-                            .any(|id| id == &imported.account_id)
+                        && progress.seen_refreshes.insert(imported.account_id.clone())
                     {
-                        result
-                            .usage_refresh_account_ids
-                            .push(imported.account_id.clone());
+                        result.usage_refresh_account_ids.push(imported.account_id);
                     }
                     progress.on_item_success(imported.created);
-                    if enqueue_usage_refresh && imported.supports_usage_refresh {
-                        let _ = crate::usage_refresh::enqueue_usage_refresh_after_account_add(
-                            &imported.account_id,
-                        );
-                    }
                 }
                 Err(err) => {
                     result.failed += 1;
@@ -577,6 +572,8 @@ fn record_import_error(
 
 #[derive(Debug)]
 struct AccountImportProgress {
+    seen_imports: HashSet<String>,
+    seen_refreshes: HashSet<String>,
     started_at: Instant,
     processed: usize,
     created: usize,
@@ -610,6 +607,8 @@ impl AccountImportProgress {
     /// 返回函数执行结果
     fn new() -> Self {
         Self {
+            seen_imports: HashSet::new(),
+            seen_refreshes: HashSet::new(),
             started_at: Instant::now(),
             processed: 0,
             created: 0,

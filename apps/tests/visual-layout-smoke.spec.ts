@@ -112,7 +112,7 @@ async function waitForCompleteChart(page: Page) {
 }
 
 async function assertAccountToolbar(page: Page) {
-  const search = page.getByPlaceholder("搜索账号名 / 编号...", { exact: true });
+  const search = page.getByPlaceholder("账号、编号、分组、备注或标签", { exact: true });
   const controls = [search, page.getByRole("main").getByRole("combobox").nth(0),
     page.getByRole("main").getByRole("combobox").nth(1),
     page.getByRole("button", { name: "列表视图", exact: true }),

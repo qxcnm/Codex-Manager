@@ -109,3 +109,55 @@ test("readApiKeySecret 统一读取 secret 字段", () => {
   });
   assert.equal(secret, "secret-value");
 });
+
+test("导入按 JSON 实际字节精确分批，首条或后续单条超限都不能发送", () => {
+  const { splitImportContents } = accountMaintenance;
+  const items = ['中文😀', '"\\\n', 'last'];
+  const limit = Buffer.byteLength(JSON.stringify({ contents: items.slice(0, 2) }));
+  assert.deepEqual(splitImportContents(items, limit), [items.slice(0, 2), ['last']]);
+  assert.equal(splitImportContents(items, limit - 1)[0].length, 1);
+  assert.deepEqual(splitImportContents([]), []);
+  assert.throws(() => splitImportContents(['x'.repeat(limit)], limit), /过大/);
+  assert.throws(() => splitImportContents(['ok', '中'.repeat(limit)], limit), /过大/);
+});
+
+test("合并按条目而不是文件偏移错误编号，并区分缺失、未入队和已入队", () => {
+  const { readAccountImportResult: read, mergeAccountImportResults: merge } = accountMaintenance;
+  assert.equal(merge([read({})]).queuedUsageRefreshAccountIds, undefined);
+  assert.deepEqual(merge([read({ queued_usage_refresh_account_ids: [] })]).queuedUsageRefreshAccountIds, []);
+  const result = merge([
+    read({ total: 3, created: 3, imported_account_ids: ['b','a','c'],
+      usage_refresh_account_ids: ['b','a'], queued_usage_refresh_account_ids: ['b'] }),
+    read({ total: 2, updated: 1, failed: 1, importedAccountIds: ['a'],
+      usageRefreshAccountIds: ['a'], queuedUsageRefreshAccountIds: ['b','a'],
+      errors: [{index: 2, message: 'invalid'}] }),
+  ]);
+  assert.deepEqual(result.importedAccountIds, ['b', 'a', 'c']);
+  assert.deepEqual(result.usageRefreshAccountIds, ['b', 'a']);
+  assert.deepEqual(result.queuedUsageRefreshAccountIds, ['b', 'a']);
+  assert.deepEqual(result.errors, [{index: 5, message: 'invalid'}]);
+});
+
+test("导入结果区分未上报、未排队、已排队和部分失败", () => {
+  const t = (message, values) => message.replace(/\{(\w+)\}/g, (_, name) => values[name]);
+  const notice = (input) => accountMaintenance.accountImportNotice(input, t);
+  const result = { total: 2, created: 1, failed: 1, usageRefreshAccountIds: ["id"] };
+  assert.equal(notice(result).level, "warning");
+  assert.equal(notice({ total: 2, failed: 2 }).level, "error");
+  assert.doesNotMatch(notice(result).message, /刷新/);
+  assert.match(notice({ ...result, queuedUsageRefreshAccountIds: [] }).message, /手动刷新/);
+  assert.match(notice({ ...result, queuedUsageRefreshAccountIds: ["id"] }).message, /队列：1/);
+});
+
+test("部分排队给出分母，失败项只提示位置和受控原因", () => {
+  const t = (message, values) => message.replace(/\{(\w+)\}/g, (_, name) => values[name]);
+  const result = accountMaintenance.accountImportNotice({
+    total: 3, created: 2, failed: 1,
+    usageRefreshAccountIds: ["a", "b"], queuedUsageRefreshAccountIds: ["b"],
+    errors: [{ index: 2, message: "invalid JSON array: private-data" }],
+  }, t);
+  assert.equal(result.level, "warning");
+  assert.match(result.message, /第 2 条：JSON 格式错误/);
+  assert.match(result.message, /队列：1\/2/);
+  assert.doesNotMatch(result.message, /private-data/);
+});

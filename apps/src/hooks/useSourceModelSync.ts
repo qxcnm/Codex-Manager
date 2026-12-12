@@ -52,7 +52,13 @@ export function useSourceModelSync({
     queryFn: () => modelDiscoveryClient.list(addr),
     enabled,
     staleTime: 5_000,
-    refetchInterval: enabled ? 5_000 : false,
+    refetchInterval: ({ state }) => {
+      if (!enabled) return false;
+      const active = selection?.addr === addr || state.data?.items.some(
+        (task) => task.sourceKind === sourceKind && (task.enabled || task.running),
+      );
+      return active || !state.data ? 5_000 : 60_000;
+    },
     refetchIntervalInBackground: false,
     retry: 1,
   });
@@ -130,7 +136,9 @@ export function useSourceModelSync({
     isSaving: mutation.isPending,
     available: enabled,
     openSource: (source: ModelSyncSource) => {
-      if (enabled) setSelection({ source, addr });
+      if (!enabled) return;
+      setSelection({ source, addr });
+      if (query.isStale) void query.refetch({ cancelRefetch: false });
     },
     onOpenChange: (open: boolean) => {
       if (!open) setSelection(null);

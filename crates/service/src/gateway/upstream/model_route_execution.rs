@@ -171,6 +171,10 @@ async fn execute(
             &v.key_id,
             &v.path,
             v.model_for_log.as_deref(),
+            v.is_stream,
+            v.has_client_thread_anchor
+                || (crate::gateway::account_max_inflight_limit() == 1
+                    && accounts.values().any(|pool| pool.len() == 1)),
             request_deadline,
         )
         .await,

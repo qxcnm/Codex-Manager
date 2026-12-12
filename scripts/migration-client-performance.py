@@ -15,6 +15,7 @@ import platform
 import shutil
 import socket
 import sqlite3
+from contextlib import closing
 import statistics
 import subprocess
 import tempfile
@@ -28,7 +29,7 @@ import psutil
 
 KEY = "fixture-migration-platform-key"
 RPC_TOKEN = "fixture-migration-rpc-token"
-MODEL = "gpt-6-luna"
+MODEL = "gpt-6-sol"
 
 
 def free_port():
@@ -45,6 +46,7 @@ def child_environment(folder, port, provider_port):
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith("CODEXMANAGER_") and k.upper() != "DATABASE_URL"}
     env.update({
+        "CODEX_HOME": str(folder / "codex"),
         "CODEXMANAGER_DB_PATH": str(folder / "fixture.sqlite"),
         "CODEXMANAGER_RPC_TOKEN": RPC_TOKEN,
         "CODEXMANAGER_RPC_TOKEN_FILE": str(folder / "rpc-token"),
@@ -104,14 +106,10 @@ async def stop(session, process, base, endpoint="/__shutdown"):
         return {**result, "already_exited": True, "exit_code": process.returncode}
     try:
         headers = {"X-CodexManager-Rpc-Token": RPC_TOKEN}
-        if endpoint == "/__quit":
-            # Web control routes require the fixture admin's session. Do not
-            # follow an anonymous redirect and mistake its login HTML for quit.
-            async with session.post(base + "/__login", data={"username": "fixture-admin", "password": "fixture-admin-password"}) as login:
-                if "Set-Cookie" in login.headers:
-                    headers["Cookie"] = login.headers["Set-Cookie"].split(";", 1)[0]
-        async with session.get(base + endpoint, headers=headers, allow_redirects=False,
-                               timeout=aiohttp.ClientTimeout(total=3)) as response:
+        # Web GET only shows a confirmation page; use the authenticated launcher route.
+        method = "POST" if endpoint == "/__quit" else "GET"
+        async with session.request(method, base + endpoint, headers=headers, allow_redirects=False,
+                                   timeout=aiohttp.ClientTimeout(total=3)) as response:
             await response.read()
             result["shutdown_http_status"] = response.status
     except (aiohttp.ClientError, asyncio.TimeoutError) as error:
@@ -134,7 +132,7 @@ def seed_database(path, accounts_mode, independent_key_count=0):
     now = int(time.time())
     profile = path.parent / "fixture-codex-profile"
     profile.mkdir()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("INSERT OR REPLACE INTO app_settings(key,value,updated_at) VALUES(?,?,?)",
                    ("codex_profile.codex_home", str(profile), now))
         db.execute("INSERT INTO accounts(id,label,issuer,workspace_id,sort,status,created_at,updated_at) "
@@ -294,12 +292,12 @@ async def web_checks(session, base, database):
     for method, expected in (("apikey/disable", "disabled"), ("apikey/enable", "active")):
         status, mutated = await rpc(session, base, method, {"id": member_key_id}, member)
         assert status == 200 and mutated.get("result", {}).get("ok") is True, f"member {method} failed"
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db, db:
             assert db.execute("SELECT status FROM api_keys WHERE id=?", (member_key_id,)).fetchone()[0] == expected
             assert db.execute("SELECT status FROM api_keys WHERE id='fixture-key'").fetchone()[0] == "active"
     status, deleted = await rpc(session, base, "apikey/delete", {"id": member_key_id}, member)
     assert status == 200 and deleted.get("result", {}).get("ok") is True, "member key delete failed"
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM api_keys WHERE id=?", (member_key_id,)).fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM api_key_owners WHERE key_id=?", (member_key_id,)).fetchone()[0] == 0
     checks.append("member_key_mutations_ownership_and_sqlite_readback")
@@ -317,7 +315,7 @@ async def web_checks(session, base, database):
         f"member disable status={status} payload={updated}"
     assert (await rpc(session, base, "accountManager/status", cookie=member))[0] == 401, "disabled member cookie remained valid"
     checks.append("disabled_user_session_revocation")
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         revoked = db.execute("SELECT COUNT(*) FROM app_user_sessions WHERE revoked_at IS NOT NULL").fetchone()[0]
         assert revoked >= 1, f"revoked session rows={revoked}"
         display_name = db.execute("SELECT display_name FROM app_users WHERE id=?", (member_id,)).fetchone()[0]
@@ -395,6 +393,8 @@ async def run(args):
     port, provider_port, web_port = free_port(), free_port(), free_port()
     base, web_base = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{web_port}"
     env = child_environment(folder, port, provider_port)
+    if args.split_stream:
+        env["CODEXMANAGER_REQUEST_GATE_SPLIT_STREAM"] = "1"
     provider_app = web.Application()
     provider_app.router.add_route("*", "/{path:.*}", provider)
     runner = web.AppRunner(provider_app)
@@ -402,6 +402,7 @@ async def run(args):
     await web.TCPSite(runner, "127.0.0.1", provider_port).start()
     report = {"label": args.label, "scope": "isolated local SQLite, deterministic loopback provider; not production",
               "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fixture_directory": str(folder),
+              "request_gate_split_stream": args.split_stream,
               "service_binary_sha256": sha256(args.service_bin), "source_revision": args.source_revision,
               "probe_script_sha256": sha256(__file__), "build_profile": args.build_profile,
               "hardware": {"os": platform.platform(), "processor": platform.processor(),
@@ -467,9 +468,17 @@ async def run(args):
             await runner.cleanup()
             report["processes_exited"] = all(p is None or p.poll() is not None for p in (process, web_process))
             if (folder / "fixture.sqlite").exists():
-                with sqlite3.connect(folder / "fixture.sqlite") as db:
+                with closing(sqlite3.connect(folder / "fixture.sqlite")) as db, db:
                     report["sqlite_integrity"] = db.execute("PRAGMA integrity_check").fetchone()[0]
                     report["request_logs_readback"] = db.execute("SELECT COUNT(*) FROM request_logs").fetchone()[0]
+                    rows, inputs, outputs = db.execute(
+                        "SELECT COUNT(*), SUM(t.input_tokens), SUM(t.output_tokens) "
+                        "FROM request_token_stats t JOIN request_logs l ON t.request_log_id = l.id"
+                    ).fetchone()
+                    report["usage_readback"] = {"linked_rows": rows, "input_tokens": inputs, "output_tokens": outputs}
+                    if report["sqlite_integrity"] != "ok":
+                        report["result"] = "FAIL"
+                        report.setdefault("failure", "fixture database integrity check failed")
     Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({"result": report["result"], "report": str(Path(args.output).resolve()),
                       "failure": report.get("failure"), "fixture_directory": str(folder)}, ensure_ascii=False))
@@ -488,6 +497,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", required=True)
     parser.add_argument("--duration", type=int, default=15)
     parser.add_argument("--concurrency", type=int, default=8)
+    parser.add_argument("--split-stream", action="store_true", help="Enable separate client stream and non-stream request gates in the isolated service")
     parser.add_argument("--independent-keys", action="store_true", help="Also measure mixed load with a distinct fixture key per worker")
     args = parser.parse_args()
     if args.duration < 0 or args.concurrency < 1:

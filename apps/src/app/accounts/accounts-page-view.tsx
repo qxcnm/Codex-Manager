@@ -253,6 +253,7 @@ export interface AccountsPageViewProps {
   isRefreshingAccountId: string | null;
   isRefreshingRtAccountId: string | null;
   isRefreshingAllRtAccounts: boolean;
+  isImporting: boolean;
   isExporting: boolean;
   isWarmingUpAccounts: boolean;
   isDeletingMany: boolean;
@@ -397,6 +398,7 @@ export function AccountsPageView(props: AccountsPageViewProps) {
     isRefreshingAccountId,
     isRefreshingRtAccountId,
     isRefreshingAllRtAccounts,
+    isImporting,
     isExporting,
     isWarmingUpAccounts,
     isDeletingMany,
@@ -980,7 +982,8 @@ export function AccountsPageView(props: AccountsPageViewProps) {
         <CardContent className="grid min-w-0 gap-3 pt-0 lg:grid-cols-[200px_auto_minmax(0,1fr)_auto] lg:items-center">
           <div className="min-w-0">
             <Input
-              placeholder={t("搜索账号名 / 编号...")}
+              aria-label={t("账号、编号、分组、备注或标签")}
+              placeholder={t("账号、编号、分组、备注或标签")}
               className="w-full"
               value={search}
               onChange={(event) => handleSearchChange(event.target.value)}
@@ -1091,7 +1094,10 @@ export function AccountsPageView(props: AccountsPageViewProps) {
                   nativeButton={false}
                 >
                   <span className="flex items-center gap-2">
-                    <span className="text-sm font-medium">{t("账号操作")}</span>
+                    {isImporting && <Loader2 className="size-4 animate-spin" />}
+                    <span className="text-sm font-medium" aria-live="polite">
+                      {isImporting ? t("导入中...") : t("账号操作")}
+                    </span>
                     {effectiveSelectedIds.length > 0 ? (
                       <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                         {effectiveSelectedIds.length}
@@ -1161,7 +1167,7 @@ export function AccountsPageView(props: AccountsPageViewProps) {
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     className="h-9 rounded-lg px-2"
-                    disabled={!isServiceReady}
+                    disabled={!isServiceReady || isImporting}
                     onClick={importByFile}
                   >
                     <FileUp className="mr-2 h-4 w-4" /> {importFileActionLabel}
@@ -1169,7 +1175,7 @@ export function AccountsPageView(props: AccountsPageViewProps) {
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     className="h-9 rounded-lg px-2"
-                    disabled={!isServiceReady}
+                    disabled={!isServiceReady || isImporting}
                     onClick={importByDirectory}
                   >
                     <FolderOpen className="mr-2 h-4 w-4" />

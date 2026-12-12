@@ -632,6 +632,51 @@ fn sample_incoming_headers_with_session_id(
 }
 
 #[test]
+fn request_gate_recognizes_client_thread_anchors_but_not_api_credentials() {
+    let anchored = |headers: &HeaderMap, body: Value| {
+        let incoming = crate::gateway::IncomingHeaderSnapshot::from_http_headers(headers);
+        let meta = crate::gateway::parse_request_metadata_from_value(&body);
+        has_client_thread_anchor(&incoming, &meta, Some(&body))
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert("authorization", HeaderValue::from_static("Bearer fixture"));
+    headers.insert("x-client-request-id", HeaderValue::from_static("trace"));
+    assert!(!anchored(
+        &headers,
+        serde_json::json!({"stream":true, "conversation":null})
+    ));
+    for name in [
+        "session_id",
+        "session-id",
+        "conversation_id",
+        "x-session-affinity",
+        "x-codex-turn-state",
+        "x-codex-parent-thread-id",
+    ] {
+        let mut explicit = headers.clone();
+        explicit.insert(name, HeaderValue::from_static("thread-a"));
+        assert!(anchored(&explicit, serde_json::json!({})), "{name}");
+    }
+    for name in [
+        "previous_response_id",
+        "prompt_cache_key",
+        "conversation",
+        "conversation_id",
+        "session_id",
+        "thread_id",
+    ] {
+        assert!(
+            anchored(&headers, serde_json::json!({(name): "thread-a"})),
+            "{name}"
+        );
+    }
+    assert!(anchored(
+        &headers,
+        serde_json::json!({"conversation":{"id":"thread-a"}})
+    ));
+}
+
+#[test]
 fn preferred_client_prompt_cache_key_is_used_without_native_anchor() {
     let incoming_headers = sample_incoming_headers(None, None, None, None, None);
     let initial_request_meta = sample_request_metadata(Some("client_thread"));
@@ -1232,6 +1277,7 @@ fn openai_sdk_tracking_header_keeps_chat_conversion_and_client_stream_mode() {
             serde_json::json!({"model":"gpt-6-luna","stream":stream,"messages":[{"role":"user","content":"hello"}]}),
             openai_sdk_tracking_headers(),
         );
+        assert!(prepared.has_client_thread_anchor);
         assert_eq!(prepared.original_path, "/v1/chat/completions");
         assert_eq!(prepared.path, "/v1/responses");
         assert_eq!(

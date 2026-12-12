@@ -504,8 +504,6 @@ use openai_fallback::try_openai_fallback;
 pub(crate) use request_entry::handle_gateway_request;
 pub(crate) use request_entry::handle_gateway_request_async;
 use request_gate::request_gate_lock;
-#[cfg(test)]
-use request_gate::RequestGateAcquireError;
 pub(crate) use request_log::write_request_log;
 pub(crate) use request_log_payload::{
     begin_request_log_payload_clear, capture_outbound_payload, finish_request_log_payload_clear,
