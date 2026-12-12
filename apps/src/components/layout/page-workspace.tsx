@@ -57,7 +57,7 @@ export function PageHeader({
     <section
       data-slot="page-header"
       className={cn(
-        "page-header border-b border-border pb-3",
+        "page-header pb-1",
         className,
       )}
     >
@@ -68,7 +68,7 @@ export function PageHeader({
           </h2>
           {eyebrow ? (
             typeof eyebrow === "string" ? (
-              <Badge variant="secondary" className="h-5 shrink-0 rounded-md px-2 font-mono text-[10px] uppercase">
+              <Badge variant="secondary" className="h-5 shrink-0 rounded-md bg-primary/10 px-2 text-[11px] text-primary">
                 {eyebrow}
               </Badge>
             ) : (
@@ -103,17 +103,17 @@ export function MetricCard({
   return (
     <Card
       className={cn(
-        "glass-card console-metric mission-panel overflow-hidden py-0 shadow-sm",
+        "glass-card console-metric mission-panel overflow-hidden rounded-xl py-0",
         className,
       )}
     >
-      <CardContent className="flex min-h-16 items-center justify-between gap-3 px-3 py-2.5">
+      <CardContent className="flex min-h-16 items-center justify-between gap-3 px-4 py-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className="truncate text-xs font-medium text-muted-foreground">
             {title}
           </p>
           <div
-            className="truncate font-mono text-xl font-semibold leading-none tabular-nums text-foreground"
+            className="truncate text-xl font-semibold leading-none tabular-nums text-foreground"
           >
             {value}
           </div>
@@ -122,9 +122,9 @@ export function MetricCard({
         {Icon ? (
           <div
             data-tone={tone}
-            className="metric-icon flex size-8 shrink-0 items-center justify-center rounded-lg"
+            className="metric-icon flex size-9 shrink-0 items-center justify-center rounded-xl"
           >
-            <Icon className="size-4" />
+            <Icon className="size-[18px]" />
           </div>
         ) : null}
       </CardContent>
@@ -137,7 +137,7 @@ export function WorkPanel({
   className,
 }: WorkPanelProps) {
   return (
-    <Card className={cn("glass-card console-panel mission-panel overflow-hidden py-0 shadow-sm", className)}>
+    <Card className={cn("glass-card console-panel mission-panel overflow-hidden rounded-xl py-0", className)}>
       {children}
     </Card>
   );

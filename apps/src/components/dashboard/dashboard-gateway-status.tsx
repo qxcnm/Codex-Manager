@@ -1,9 +1,8 @@
 "use client";
 
-import { AlertTriangle, Check, ArrowRight, PieChart } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, ChartPie } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   formatCompactTokenAmount,
@@ -46,7 +45,7 @@ function formatUsd(value: number): string {
 function StatusMetric({
   label,
   value,
-  tone = "text-foreground",
+  tone,
   detail,
 }: {
   label: string;
@@ -55,20 +54,15 @@ function StatusMetric({
   detail?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col justify-center gap-0.5">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <span
-        className={cn(
-          "truncate font-mono text-lg font-semibold leading-none tabular-nums",
-          tone,
-        )}
-      >
+    <div className="min-w-0">
+      <dt className="gateway-caption text-xs font-medium">{label}</dt>
+      <dd className={cn("mt-1 text-[1.375rem] font-semibold leading-6 tabular-nums", tone)}>
         {value}
-      </span>
+      </dd>
       {detail ? (
-        <span className="truncate text-xs text-muted-foreground" title={detail}>
+        <dd className="gateway-caption mt-1 text-[11px] leading-4 tabular-nums">
           {detail}
-        </span>
+        </dd>
       ) : null}
     </div>
   );
@@ -83,7 +77,7 @@ export function DashboardGatewayStatus({
   const { t } = useI18n();
 
   if (isLoading) {
-    return <Skeleton className="h-[116px] rounded-lg xl:h-[124px]" />;
+    return <Skeleton className="min-h-40 rounded-xl" />;
   }
 
   const title = connected ? t("网关运行正常") : t("正在等待网关连接");
@@ -96,33 +90,23 @@ export function DashboardGatewayStatus({
   const actionLabel = directMode ? t("打开请求日志") : t("查看异常请求");
 
   return (
-    <Card className="dashboard-primary-panel routing-command-card glass-card overflow-hidden py-0">
-      <CardContent className="p-0">
-        <div className="flex min-h-[52px] flex-col gap-2 px-4 py-1.5 md:flex-row md:items-center md:justify-between xl:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div
-              className={cn(
-                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-background/75 shadow-[0_8px_24px_-18px_currentColor]",
-                connected
-                  ? "border-emerald-500 text-emerald-600"
-                  : "border-amber-500/45 text-amber-600",
-              )}
-            >
-              {connected ? (
-                <Check className="h-4 w-4 stroke-[2.5]" />
-              ) : (
-                <AlertTriangle className="h-4 w-4" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold leading-tight text-foreground">
-                {title}
-              </h2>
-              <p className="mt-0.5 max-w-2xl text-xs leading-5 text-muted-foreground">
-                {description}
-              </p>
-            </div>
-          </div>
+    <Card className="glass-card dashboard-gateway @container/gateway rounded-xl py-0">
+      <CardContent className="gateway-surface flex flex-1 flex-col justify-between gap-4 p-4 @min-[600px]/gateway:px-5">
+        <svg aria-hidden="true" viewBox="0 0 440 180" preserveAspectRatio="none" className="gateway-waves">
+          {Array.from({ length: 16 }, (_, i) => (
+            <path
+              key={i}
+              d={`M0 ${100 + 5 * i} C160 ${150 + 4 * i} 220 ${-80 + 14 * i} 310 ${45 + 3 * i} S410 ${65 - i * 6} 460 ${-35 + i * 6}`}
+            />
+          ))}
+        </svg>
+        <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1">
+          <h2 className="flex items-center gap-2.5 text-base font-semibold @min-[520px]/gateway:text-lg">
+            <span className={cn("gateway-pulse", connected ? "is-connected" : "is-waiting")}>
+              {connected ? <Activity /> : <AlertTriangle />}
+            </span>
+            {title}
+          </h2>
           <a
             href={buildStaticRouteUrl(actionHref, directMode ? "" : "?status=error")}
             onClick={(event) => {
@@ -133,25 +117,27 @@ export function DashboardGatewayStatus({
               });
             }}
             className={cn(
-              buttonVariants({ size: "lg" }),
-              "command-center-primary-action h-8 min-w-[124px] shrink-0 rounded-md px-3 text-sm",
+              buttonVariants({ size: "sm", variant: "ghost" }),
+              "gateway-action h-8 rounded-lg px-2.5 text-xs @max-[420px]/gateway:size-8 @max-[420px]/gateway:p-0",
             )}
+            title={actionLabel}
           >
-            {actionLabel}
-            <ArrowRight className="ml-1 h-3.5 w-3.5" />
+            <span className="@max-[420px]/gateway:sr-only">{actionLabel}</span>
+            <ArrowRight className="size-4" />
           </a>
+          <p className="gateway-caption col-span-2 text-xs leading-5 @min-[520px]/gateway:pl-[42px]">
+            {description}
+          </p>
         </div>
-
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border/55 px-4 py-2 md:grid-cols-4 xl:px-5">
+        <dl className="gateway-metrics">
           <StatusMetric
             label={t("可用账号")}
             value={`${stats.available} / ${stats.total}`}
-            tone="text-emerald-600"
           />
           <StatusMetric
             label={t("异常")}
             value={String(stats.unavailable)}
-            tone={stats.unavailable > 0 ? "text-rose-600" : "text-foreground"}
+            tone={stats.unavailable > 0 ? "gateway-warning" : undefined}
           />
           <StatusMetric
             label={`${t("今日")} Token`}
@@ -162,7 +148,7 @@ export function DashboardGatewayStatus({
             label={t("预计费用")}
             value={formatUsd(stats.todayCost)}
           />
-        </div>
+        </dl>
       </CardContent>
     </Card>
   );
@@ -181,33 +167,30 @@ function PoolBucket({
   bucketCount: number;
   tone: "emerald" | "blue";
 }) {
-  const normalizedValue = value == null ? 0 : Math.max(0, Math.min(100, value));
-  const isEmerald = tone === "emerald";
+  const percent = value == null ? null : Math.max(0, Math.min(100, value));
 
   return (
-    <div className="min-w-0">
-      <div className="mb-1 flex items-center justify-between gap-3 text-xs xl:text-sm">
-        <span className="font-medium text-muted-foreground">{label}</span>
-        <span
-          className={cn(
-            "font-mono font-semibold",
-            isEmerald ? "text-emerald-600" : "text-blue-600",
-          )}
-        >
-          {formatPercent(value)}
-        </span>
+    <div className="flex min-w-0 flex-col items-center gap-1.5">
+      <div
+        className="pool-gauge"
+        data-tone={tone}
+        role={percent == null ? undefined : "meter"}
+        aria-label={percent == null ? undefined : label}
+        aria-valuenow={percent ?? undefined}
+        aria-valuemin={percent == null ? undefined : 0}
+        aria-valuemax={percent == null ? undefined : 100}
+      >
+        <svg aria-hidden="true" viewBox="0 0 80 80" className="absolute inset-0 size-full -rotate-90" fill="none" strokeWidth="6">
+          <circle cx="40" cy="40" r="36" stroke="var(--border)" />
+          {percent != null && percent > 0 ? (
+            <circle cx="40" cy="40" r="36" stroke="currentColor" pathLength="100" strokeDasharray={`${percent} 100`} strokeLinecap="round" />
+          ) : null}
+        </svg>
+        <span className="text-base font-semibold tabular-nums text-foreground">{formatPercent(percent)}</span>
       </div>
-      <Progress
-        value={normalizedValue}
-        className="gap-0"
-        trackClassName={cn(
-          "h-1.5 xl:h-2",
-          isEmerald ? "bg-emerald-500/18" : "bg-blue-500/18",
-        )}
-        indicatorClassName={isEmerald ? "bg-emerald-500" : "bg-blue-500"}
-      />
-      <div className="mt-1 truncate font-mono text-[10px] text-muted-foreground xl:text-xs">
-        {knownCount}/{bucketCount}
+      <div className="flex flex-wrap items-baseline justify-center gap-x-2 text-center text-xs font-medium">
+        <span>{label}</span>
+        <span className="font-normal tabular-nums text-muted-foreground">{knownCount}/{bucketCount}</span>
       </div>
     </div>
   );
@@ -225,19 +208,17 @@ export function DashboardPoolRemaining({
   const { t } = useI18n();
 
   if (isLoading) {
-    return <Skeleton className="h-[60px] rounded-lg" />;
+    return <Skeleton className="min-h-40 rounded-xl" />;
   }
 
   return (
-    <Card className="dashboard-pool-remaining dashboard-primary-panel glass-card overflow-hidden py-0">
-      <CardContent className="grid gap-2 px-4 py-1.5 md:grid-cols-[160px_minmax(0,1fr)] md:items-center xl:grid-cols-[180px_minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 items-center gap-3">
-          <PieChart className="h-5 w-5 shrink-0 text-emerald-600 xl:h-6 xl:w-6" />
-          <span className="truncate text-sm font-semibold text-foreground">
-            {t("账号池剩余")}
-          </span>
-        </div>
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2 md:col-span-1 xl:col-span-2">
+    <Card className="dashboard-pool-remaining dashboard-primary-panel glass-card rounded-xl py-3.5">
+      <CardContent className="flex flex-1 flex-col gap-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <ChartPie className="size-[18px] text-primary" />
+          {t("账号池剩余")}
+        </h2>
+        <div className="grid min-w-0 flex-1 grid-cols-2 items-center divide-x divide-border/70">
           <PoolBucket
             label={t("5小时内")}
             value={primary}

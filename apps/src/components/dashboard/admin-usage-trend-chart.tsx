@@ -342,13 +342,13 @@ export function AdminUsageTrendChart({
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
             value={[granularity]}
-            variant="outline"
-            spacing={0}
+            size="sm"
+            spacing={1}
             aria-label={t("时间粒度")}
             title={
               hourlyAvailable ? undefined : t("小时曲线最多支持 31 天区间")
@@ -371,8 +371,8 @@ export function AdminUsageTrendChart({
           </ToggleGroup>
           <ToggleGroup
             value={[metric]}
-            variant="outline"
-            spacing={0}
+            size="sm"
+            spacing={1}
             aria-label={t("指标")}
             onValueChange={([value]) => {
               if (value === "tokens" || value === "requests") setMetric(value);
@@ -411,7 +411,7 @@ export function AdminUsageTrendChart({
       {hasUsageActivity && availableModelNames.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex shrink-0 items-center gap-2">
-            <div className="text-[11px] font-medium text-foreground">
+            <div className="text-xs font-medium text-muted-foreground">
               {t("模型曲线")} · {t("已选 {selected}/{max}", {
                 selected: activeModels.length,
                 max: MAX_SELECTED_MODELS,
@@ -437,16 +437,12 @@ export function AdminUsageTrendChart({
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              className={
-                showTotal
-                  ? "h-8 shrink-0 gap-1.5 border-primary/50 bg-primary/10 px-2 text-xs text-foreground shadow-sm"
-                  : "h-8 shrink-0 gap-1.5 border-border/60 bg-background/30 px-2 text-xs text-muted-foreground"
-              }
+              variant="ghost"
+              className="h-8 shrink-0 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
               aria-pressed={showTotal}
               onClick={() => setShowTotal((value) => !value)}
             >
-              <span className="flex size-4 shrink-0 items-center justify-center rounded border border-(--usage-total-line) bg-background/70">
+              <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-(--usage-total-line)">
                 {showTotal ? (
                   <Check className="size-3 text-(--usage-total-line)" />
                 ) : (
@@ -471,20 +467,11 @@ export function AdminUsageTrendChart({
                   key={model}
                   type="button"
                   size="sm"
-                  variant="outline"
-                  className={
-                    isSelected
-                      ? "h-8 max-w-[19rem] shrink-0 gap-1.5 bg-background/70 px-2 text-xs text-foreground shadow-sm"
-                      : "h-8 max-w-[19rem] shrink-0 gap-1.5 border-border/60 bg-background/25 px-2 text-xs text-muted-foreground opacity-75 hover:opacity-100"
-                  }
-                  style={
-                    isSelected
-                      ? {
-                          borderColor: color,
-                          background: `color-mix(in srgb, ${color} 11%, var(--background))`,
-                        }
-                      : undefined
-                  }
+                  variant="ghost"
+                  className="h-8 max-w-[19rem] shrink-0 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground aria-pressed:text-foreground"
+                  style={isSelected ? {
+                    backgroundColor: `color-mix(in srgb, ${color} 9%, var(--card-solid))`,
+                  } : undefined}
                   aria-label={`${model}: ${formatMetric(value)}, ${share.toFixed(1)}%`}
                   aria-pressed={isSelected}
                   disabled={disabled}
@@ -496,7 +483,7 @@ export function AdminUsageTrendChart({
                   onBlur={() => setHoveredModel(null)}
                 >
                   <span
-                    className="flex size-4 shrink-0 items-center justify-center rounded border bg-background/75"
+                    className="flex size-4 shrink-0 items-center justify-center rounded-full border"
                     style={{ borderColor: color }}
                     aria-hidden="true"
                   >
@@ -510,13 +497,7 @@ export function AdminUsageTrendChart({
                     )}
                   </span>
                   <span className="max-w-32 truncate">{model}</span>
-                  <span
-                    className={
-                      isSelected
-                        ? "font-mono text-[10px] text-foreground/70"
-                        : "font-mono text-[10px] text-muted-foreground"
-                    }
-                  >
+                  <span className="text-[11px] tabular-nums text-muted-foreground">
                     {formatMetric(value)} · {share.toFixed(0)}%
                   </span>
                 </Button>
@@ -534,7 +515,7 @@ export function AdminUsageTrendChart({
       ) : null}
 
       <div
-        className="overflow-hidden rounded-lg border border-border"
+        className="overflow-hidden"
         onWheel={hasUsageActivity ? handleWheelZoom : undefined}
       >
         <p id="usage-chart-range-help" className="sr-only">
@@ -553,7 +534,7 @@ export function AdminUsageTrendChart({
         ) : (
           <ChartContainer
             config={chartConfig}
-            className="h-64 w-full rounded-md bg-transparent p-2"
+            className="h-[clamp(216px,29vh,264px)] w-full bg-transparent py-1"
             initialDimension={{ width: 720, height: 256 }}
             aria-label={t("模型用量趋势图")}
             aria-describedby="usage-chart-range-help usage-chart-visible-range"
@@ -647,8 +628,8 @@ export function AdminUsageTrendChart({
                 tickFormatter={() => ""}
                 startIndex={visibleStartIndex}
                 endIndex={visibleEndIndex}
-                stroke="var(--border)"
-                fill="var(--card-solid)"
+                stroke="var(--primary)"
+                fill="var(--muted)"
                 onChange={(nextWindow) => {
                   if (
                     typeof nextWindow.startIndex === "number" &&

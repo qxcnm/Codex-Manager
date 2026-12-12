@@ -177,20 +177,20 @@ export function Header() {
         <div className="header-title-group flex min-w-0 flex-1 basis-16 items-center overflow-hidden">
           <h1
             id="shell-page-title"
-            className="header-page-title min-w-0 truncate text-sm font-medium text-muted-foreground"
+            className="header-page-title min-w-0 truncate text-base font-semibold text-foreground"
             title={pageTitle}
           >
             {pageTitle}
           </h1>
         </div>
 
-        <div className="header-service-strip flex h-9 min-w-0 items-center rounded-md border border-border/60 bg-background/60 px-1 @max-[620px]:shrink-0">
+        <div className="header-service-strip flex h-9 min-w-0 items-center rounded-xl border border-border/60 bg-muted/50 px-1 @max-[620px]:shrink-0">
           <Badge
             variant="secondary"
             title={statusLabel}
             className="header-service-badge h-8 min-w-0 shrink rounded-md border-0 bg-transparent px-2 text-xs font-medium text-foreground shadow-none @max-[620px]:px-1!"
           >
-            <span className={cn("size-2 shrink-0 rounded-full", serviceStatus.connected ? "bg-emerald-500" : "bg-rose-500")} />
+            <span className={cn("size-2 shrink-0 rounded-full ring-4", serviceStatus.connected ? "bg-emerald-500 ring-emerald-500/12" : "bg-rose-500 ring-rose-500/12")} />
             <span className="header-service-status-label truncate @max-[620px]:sr-only">
               {statusLabel}
             </span>

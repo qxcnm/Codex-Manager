@@ -111,7 +111,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       className="console-shell flex h-screen overflow-hidden"
       data-command-center="true"
     >
-      <div className={drawerOpen ? "flex w-[60px] shrink-0" : "flex shrink-0"}>
+      <div className={drawerOpen ? "flex w-(--sidebar-rail-width) shrink-0" : "flex shrink-0"}>
         <Sidebar drawerOpen={drawerOpen} onGoToContent={goToContent} />
       </div>
       <div
