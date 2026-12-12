@@ -80,8 +80,17 @@ export const EN_AGGREGATE_API_MESSAGES: MessageCatalog = {
   测试失败: "Tests failed",
   "测试中...": "Testing...",
   上游连接: "Upstream connections",
-  "连通性测试只使用已配置路由对应的模型。":
-    "Connection tests only use models referenced by configured routes.",
+  "每次测试按优先级选择一条已启用的模型路由，向上游发送真实请求。":
+    "Each test selects one enabled model route by priority and sends a real request to the upstream provider.",
+  "去关联模型": "Link models",
+  "请先关联模型或启用已有路由。": "Link a model or enable an existing route first.",
+  "测试结果未知": "Test result unknown",
+  "请先核对最近的测试结果，避免重复请求。": "Check the latest test result before retrying to avoid duplicate requests.",
+  "请检查服务连接和聚合 API 配置。": "Check the service connection and aggregate API settings.",
+  "请检查上游密钥和模型访问权限。": "Check the upstream key and model access permissions.",
+  "请检查上游配额和请求频率。": "Check the upstream quota and request rate.",
+  "上游服务异常，请稍后再试。": "Upstream service error. Try again later.",
+  "请检查上游地址、密钥和模型路由。": "Check the upstream URL, key and model route.",
   "通用兼容（Codex + Claude）": "Compatible (Codex + Claude)",
   "按请求路径原样转发 Codex 与 Claude 协议；自定义 action 会自动关闭。":
     "Forwards Codex and Claude protocols using the incoming path; custom action is disabled automatically.",

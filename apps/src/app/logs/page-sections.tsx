@@ -15,7 +15,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -125,21 +125,7 @@ export function RequestLogsTabContent({
 }) {
   const [view, setView] = useState<"timeline" | "table">("timeline");
   const [filtersExpanded, setFiltersExpanded] = useState(false);
-  const [jumpPageInput, setJumpPageInput] = useState(String(currentPage));
-
-  useEffect(() => {
-    setJumpPageInput(String(currentPage));
-  }, [currentPage]);
-
   const matchCount = showSummary ? `${t("共")} ${summary.filteredCount} ${t("条匹配日志")}` : null;
-  const submitJumpPage = () => {
-    const parsedPage = jumpPageInput.trim() ? Number(jumpPageInput) : currentPage;
-    const targetPage = Number.isInteger(parsedPage)
-      ? Math.min(totalPages, Math.max(1, parsedPage))
-      : currentPage;
-    setJumpPageInput(String(targetPage));
-    onJumpPage(targetPage);
-  };
 
   return (
     <div className="space-y-3">
@@ -217,9 +203,21 @@ export function RequestLogsTabContent({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                  <span className="inline-flex h-9 items-center rounded-xl border border-border/60 bg-background/70 px-3 text-xs font-medium text-muted-foreground">
-                    {currentFilterLabel}
-                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    title={t("4xx / 5xx 或显式错误")}
+                    aria-pressed={filter === "error"}
+                    onClick={() => onFilterChange(filter === "error" ? "all" : "error")}
+                    className={cn(
+                      "h-9 rounded-xl px-3",
+                      filter === "error" && "border-destructive/50 bg-destructive/10 text-destructive",
+                    )}
+                  >
+                    <AlertTriangle className="size-4" />
+                    {t("异常请求")}
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -515,48 +513,75 @@ export function RequestLogsTabContent({
               {t("下一页")}
             </Button>
           </div>
-          <form
-            className="flex items-center gap-2"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              submitJumpPage();
-            }}
-          >
-            <label
-              className="whitespace-nowrap text-xs text-muted-foreground"
-              htmlFor="request-log-jump-page"
-            >
-              {t("跳至")}
-            </label>
-            <Input
-              id="request-log-jump-page"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={totalPages}
-              step={1}
-              className="h-8 w-[68px] text-center text-xs"
-              value={jumpPageInput}
-              onChange={(event) => setJumpPageInput(event.target.value)}
-              onBlur={() => {
-                if (!jumpPageInput) {
-                  setJumpPageInput(String(currentPage));
-                }
-              }}
-            />
-            <span className="text-xs text-muted-foreground">{t("页")}</span>
-            <Button
-              type="submit"
-              variant="outline"
-              size="sm"
-              className="h-8 px-3 text-xs"
-            >
-              {t("确定")}
-            </Button>
-          </form>
+          <LogPageJump
+            key={currentPage}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onJumpPage={onJumpPage}
+            t={t}
+          />
         </div>
       </div>
     </div>
+  );
+}
+
+function LogPageJump({ currentPage, totalPages, onJumpPage, t }: {
+  currentPage: number;
+  totalPages: number;
+  onJumpPage: (page: number) => void;
+  t: TranslateFn;
+}) {
+  const [jumpPageInput, setJumpPageInput] = useState(String(currentPage));
+  const submitJumpPage = () => {
+    const parsedPage = jumpPageInput.trim() ? Number(jumpPageInput) : currentPage;
+    const targetPage = Number.isInteger(parsedPage)
+      ? Math.min(totalPages, Math.max(1, parsedPage))
+      : currentPage;
+    setJumpPageInput(String(targetPage));
+    onJumpPage(targetPage);
+  };
+
+  return (
+    <form
+      className="flex items-center gap-2"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        submitJumpPage();
+      }}
+    >
+      <label
+        className="whitespace-nowrap text-xs text-muted-foreground"
+        htmlFor="request-log-jump-page"
+      >
+        {t("跳至")}
+      </label>
+      <Input
+        id="request-log-jump-page"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={totalPages}
+        step={1}
+        className="h-8 w-[68px] text-center text-xs"
+        value={jumpPageInput}
+        onChange={(event) => setJumpPageInput(event.target.value)}
+        onBlur={() => {
+          if (!jumpPageInput) {
+            setJumpPageInput(String(currentPage));
+          }
+        }}
+      />
+      <span className="text-xs text-muted-foreground">{t("页")}</span>
+      <Button
+        type="submit"
+        variant="outline"
+        size="sm"
+        className="h-8 px-3 text-xs"
+      >
+        {t("确定")}
+      </Button>
+    </form>
   );
 }

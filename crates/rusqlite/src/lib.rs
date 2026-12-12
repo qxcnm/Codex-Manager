@@ -61,6 +61,7 @@ impl From<std::io::Error> for Error {
 pub struct Connection {
     rt: Arc<Runtime>,
     pool: SqlitePool,
+    handle_generation: Arc<AtomicI64>,
     path: Option<PathBuf>,
     active_transaction: Arc<StdMutex<Option<ActiveTransaction>>>,
     /// Last rowid observed on this connection's single physical SQLite
@@ -94,12 +95,16 @@ impl Connection {
             .filename(path)
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal);
+        let handle_generation = Arc::new(AtomicI64::new(0));
         let pool = block_on_runtime(&rt, async {
-            single_handle_pool_options().connect_with(options).await
+            single_handle_pool_options(handle_generation.clone())
+                .connect_with(options)
+                .await
         })?;
         Ok(Self {
             rt,
             pool,
+            handle_generation,
             path: Some(path.to_path_buf()),
             active_transaction: Arc::new(StdMutex::new(None)),
             last_known_rowid: Arc::new(AtomicI64::new(0)),
@@ -108,8 +113,9 @@ impl Connection {
 
     pub fn open_in_memory() -> Result<Self> {
         let rt = sqlite_runtime()?;
+        let handle_generation = Arc::new(AtomicI64::new(0));
         let pool = block_on_runtime(&rt, async {
-            single_handle_pool_options()
+            single_handle_pool_options(handle_generation.clone())
                 .connect_with(
                     SqliteConnectOptions::from_str("sqlite::memory:")?
                         .create_if_missing(true)
@@ -120,6 +126,7 @@ impl Connection {
         Ok(Self {
             rt,
             pool,
+            handle_generation,
             path: None,
             active_transaction: Arc::new(StdMutex::new(None)),
             last_known_rowid: Arc::new(AtomicI64::new(0)),
@@ -266,6 +273,38 @@ impl Connection {
         self.last_known_rowid.store(rowid, Ordering::Relaxed);
     }
 
+    /// A change stamp comparable only on this single-handle pool. SQLite's data_version
+    /// tracks commits by other connections; total_changes tracks our own writes. Never
+    /// reuse a snapshot across reconnects or while a transaction could be rolled back.
+    pub fn change_stamp(&self) -> Result<Option<(i64, i64, i64)>> {
+        if self.active_connection_for_current_thread().is_some() {
+            return Ok(None);
+        }
+        self.block_on(async {
+            let mut connection = self.pool.acquire().await?;
+            {
+                let mut handle = connection.lock_handle().await?;
+                // SAFETY: SQLx keeps the SQLite handle live and exclusively locked
+                // here. Check raw BEGIN/SAVEPOINT as well as managed transactions.
+                if unsafe {
+                    libsqlite3_sys::sqlite3_get_autocommit(handle.as_raw_handle().as_ptr())
+                } == 0
+                {
+                    return Ok(None);
+                }
+            }
+            let (external, local): (i64, i64) =
+                sqlx::query_as("SELECT data_version, total_changes() FROM pragma_data_version")
+                    .fetch_one(&mut *connection)
+                    .await?;
+            Ok(Some((
+                self.handle_generation.load(Ordering::Relaxed),
+                external,
+                local,
+            )))
+        })
+    }
+
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
@@ -371,8 +410,12 @@ where
 /// 10 min idle timeout would silently swap the handle, dropping
 /// connection-scoped state (`last_insert_rowid`, `busy_timeout`,
 /// `temp_store`, `journal_size_limit`, ...) and wiping in-memory databases.
-fn single_handle_pool_options() -> SqlitePoolOptions {
+fn single_handle_pool_options(generation: Arc<AtomicI64>) -> SqlitePoolOptions {
     SqlitePoolOptions::new()
+        .after_connect(move |_, _| {
+            generation.fetch_add(1, Ordering::Relaxed);
+            Box::pin(async { Ok(()) })
+        })
         .max_connections(1)
         .max_lifetime(None)
         .idle_timeout(None)

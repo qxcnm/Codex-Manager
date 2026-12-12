@@ -58,17 +58,11 @@ pub(super) fn try_handle(req: &JsonRpcRequest, actor: &RpcActor) -> Option<JsonR
                             &storage,
                             params.clone(),
                         )?;
-                    let page = if requestlog_list::request_log_page_total_matches_filter_summary(
-                        &params,
-                    ) {
-                        requestlog_list::read_request_log_page_with_total(
-                            &storage,
-                            params,
-                            summary.filtered_count,
-                        )?
-                    } else {
-                        requestlog_list::read_request_log_page_with_storage(&storage, params)?
-                    };
+                    let page = requestlog_list::read_request_log_page_with_total(
+                        &storage,
+                        params,
+                        summary.filtered_count,
+                    )?;
                     Ok(requestlog_list::request_log_list_with_summary_result(
                         page, summary,
                     ))
@@ -80,20 +74,12 @@ pub(super) fn try_handle(req: &JsonRpcRequest, actor: &RpcActor) -> Option<JsonR
                             params.clone(),
                             &key_ids,
                         )?;
-                    let page = if requestlog_list::request_log_page_total_matches_filter_summary(
-                        &params,
-                    ) {
-                        requestlog_list::read_request_log_page_for_key_ids_with_total(
-                            &storage,
-                            params,
-                            &key_ids,
-                            summary.filtered_count,
-                        )?
-                    } else {
-                        requestlog_list::read_request_log_page_for_key_ids_with_storage(
-                            &storage, params, &key_ids,
-                        )?
-                    };
+                    let page = requestlog_list::read_request_log_page_for_key_ids_with_total(
+                        &storage,
+                        params,
+                        &key_ids,
+                        summary.filtered_count,
+                    )?;
                     Ok(requestlog_list::request_log_list_with_summary_result(
                         page, summary,
                     ))

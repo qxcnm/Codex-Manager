@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
   DialogClose,
@@ -36,21 +36,21 @@ import { appClient } from "@/lib/api/app-client";
 import { CODEX_PROFILE_CANDIDATES_QUERY_KEY } from "@/lib/api/codex-profile-client";
 import { useAppStore } from "@/lib/store/useAppStore";
 import { useI18n } from "@/lib/i18n/provider";
-import { copyTextToClipboard } from "@/lib/utils/clipboard";
-import { findBestMatchingModel } from "@/lib/api/model-catalog";
+import { getAppErrorMessage } from "@/lib/api/transport";
+import { userCanOwnApiKey, validateCustomApiKey } from "@/lib/utils/api-key-config";
+import { ApiKeyModelSelect } from "./api-key-model-select";
 import {
   type QuotaLimitUnit,
   estimateQuotaLimitUsd,
   formatQuotaLimitUsd,
   formatQuotaLimitValue,
-  parseQuotaLimitTokens,
   resolveQuotaLimitUnit,
-  sanitizeQuotaLimitValue,
+  validateQuotaLimit,
   QUOTA_LIMIT_REFERENCE_PRICE_USD_PER_1K_TOKENS,
 } from "@/lib/utils/api-key-quota";
 import { toast } from "sonner";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { Key, Clipboard, ShieldCheck, Info } from "lucide-react";
+import { Key, Info } from "lucide-react";
 import type { ApiKey, ApiKeyOwner, AppUser } from "@/types";
 
 const PROTOCOL_LABELS: Record<string, string> = {
@@ -127,29 +127,25 @@ interface ApiKeyModalProps {
   onOwnerSaved?: () => Promise<void> | void;
 }
 
-function userCanOwnApiKey(user: AppUser): boolean {
-  return user.role !== "admin";
-}
-
 function appUserLabel(user: AppUser | null | undefined): string {
   if (!user) return "选择可分发成员";
   return user.displayName ? `${user.displayName} (${user.username})` : user.username;
 }
 
-/**
- * 函数 `ApiKeyModal`
- *
- * 作者: gaohongshun
- *
- * 时间: 2026-04-02
- *
- * # 参数
- * - params: 参数 params
- *
- * # 返回
- * 返回函数执行结果
- */
-export function ApiKeyModal({
+// A new draft for each open, service, key and role. Query refreshes must not
+// overwrite edits, and closing must discard the custom secret immediately.
+export function ApiKeyModal(props: ApiKeyModalProps) {
+  const addr = useAppStore((state) => state.serviceStatus.addr);
+  if (!props.open) return null;
+  return (
+    <ApiKeyForm
+      key={JSON.stringify([addr, props.apiKey?.id, props.isAdminMode])}
+      {...props}
+    />
+  );
+}
+
+function ApiKeyForm({
   open,
   onOpenChange,
   apiKey,
@@ -163,21 +159,22 @@ export function ApiKeyModal({
   const { t } = useI18n();
   const serviceStatus = useAppStore((state) => state.serviceStatus);
   const { canAccessManagementRpc } = useRuntimeCapabilities();
-  const [name, setName] = useState("");
-  const [protocolType, setProtocolType] = useState("openai_compat");
-  const [modelSlug, setModelSlug] = useState("");
-  const [reasoningEffort, setReasoningEffort] = useState("");
-  const [serviceTier, setServiceTier] = useState("");
-  const [rotationStrategy, setRotationStrategy] = useState("account_rotation");
-  const [accountPlanFilter, setAccountPlanFilter] = useState("all");
-  const [accountGroupFilter, setAccountGroupFilter] = useState("");
-  const [quotaLimitValue, setQuotaLimitValue] = useState("");
-  const [quotaLimitUnit, setQuotaLimitUnit] = useState<QuotaLimitUnit>("k");
-  const [upstreamBaseUrl, setUpstreamBaseUrl] = useState("");
+  const [name, setName] = useState(apiKey?.name || "");
+  const protocolType = apiKey?.protocol || "openai_compat";
+  const [modelSlug, setModelSlug] = useState(apiKey?.modelSlug || "");
+  const [reasoningEffort, setReasoningEffort] = useState(apiKey?.reasoningEffort || "");
+  const [serviceTier, setServiceTier] = useState(normalizeEditableServiceTier(apiKey?.serviceTier));
+  const [rotationStrategy, setRotationStrategy] = useState(apiKey?.rotationStrategy || "account_rotation");
+  const [accountPlanFilter, setAccountPlanFilter] = useState(apiKey?.accountPlanFilter || "all");
+  const [accountGroupFilter, setAccountGroupFilter] = useState(apiKey?.accountGroupFilter || "");
+  const [quotaLimitUnit, setQuotaLimitUnit] = useState<QuotaLimitUnit>(
+    () => resolveQuotaLimitUnit(apiKey?.quotaLimitTokens),
+  );
+  const [quotaLimitValue, setQuotaLimitValue] = useState(
+    () => formatQuotaLimitValue(apiKey?.quotaLimitTokens, quotaLimitUnit),
+  );
   const [customKey, setCustomKey] = useState("");
-  const [ownerUserId, setOwnerUserId] = useState("");
-  const [generatedKey, setGeneratedKey] = useState("");
-
+  const [duplicateKey, setDuplicateKey] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const queryClient = useQueryClient();
   const isServiceReady = canAccessManagementRpc && serviceStatus.connected;
@@ -227,188 +224,110 @@ export function ApiKeyModal({
     );
   }, [accountGroupFilter, accountList?.items]);
 
-  const selectedModelInfo = useMemo(
-    () => findBestMatchingModel(models?.models || [], modelSlug),
-    [modelSlug, models?.models],
+  const [selectedOwnerId, setSelectedOwnerId] = useState<string | undefined>(() =>
+    !apiKey && memberOwnershipEnabled && distributionEnabled ? billableUsers[0]?.id : undefined,
   );
-
-  const visibleModels = useMemo(() => {
-    const catalog = models?.models || [];
-    const selectedSlug = String(modelSlug || "").trim();
-    const baseModels = catalog.filter((model) => {
-      if (model.supportedInApi && model.supportsTextGeneration !== false) {
-        return true;
-      }
-      return Boolean(selectedSlug) && model.slug === selectedModelInfo?.slug;
-    });
-    if (selectedModelInfo && selectedModelInfo.slug !== selectedSlug) {
-      return [
-        {
-          ...selectedModelInfo,
-          slug: selectedSlug,
-          displayName: selectedModelInfo.displayName || selectedSlug,
-        },
-        ...baseModels,
-      ];
-    }
-    return baseModels;
-  }, [modelSlug, models?.models, selectedModelInfo]);
-
-  const modelLabelMap = Object.fromEntries(
-    visibleModels.map((model) => [model.slug, model.displayName || model.slug]),
+  const existingOwnerId = apiKeyOwner?.ownerKind === "user" ? apiKeyOwner.ownerUserId || "" : "";
+  const ownerUserId = selectedOwnerId ?? existingOwnerId;
+  const hasProjectOwner = apiKeyOwner?.ownerKind === "project" && !!apiKeyOwner.projectId;
+  const changeOwner = memberOwnershipEnabled && !!ownerUserId && ownerUserId !== existingOwnerId;
+  const invalidOwner = memberOwnershipEnabled && (
+    ownerUserId
+      ? (changeOwner || distributionEnabled) && !billableUsersById.has(ownerUserId)
+      : distributionEnabled && !hasProjectOwner
   );
-
-  const quotaLimitTokenPreview = useMemo(
-    () => parseQuotaLimitTokens(quotaLimitValue, quotaLimitUnit),
-    [quotaLimitUnit, quotaLimitValue],
+  const custom = validateCustomApiKey(customKey);
+  const customError = duplicateKey
+    ? t("自定义 API Key 已存在，请更换或留空自动生成。")
+    : custom.error === "length"
+      ? t("自定义 API Key 不能超过 512 个 UTF-8 字节。")
+      : custom.error === "whitespace"
+        ? t("自定义 API Key 中不能包含空白或控制字符。")
+        : null;
+  const { tokens: quotaLimitTokenPreview, error: quotaError } = validateQuotaLimit(
+    quotaLimitValue, quotaLimitUnit,
   );
   const quotaLimitUsdPreview = estimateQuotaLimitUsd(quotaLimitTokenPreview);
-
-  useEffect(() => {
-    if (!open) return;
-
-    if (!apiKey) {
-      setName("");
-      setProtocolType("openai_compat");
-      setModelSlug("");
-      setReasoningEffort("");
-      setServiceTier("");
-      setRotationStrategy("account_rotation");
-      setAccountPlanFilter("all");
-      setAccountGroupFilter("");
-      setQuotaLimitValue("");
-      setQuotaLimitUnit("k");
-      setUpstreamBaseUrl("");
-      setCustomKey("");
-      setOwnerUserId(
-        memberOwnershipEnabled && distributionEnabled ? billableUsers[0]?.id || "" : "",
-      );
-      setGeneratedKey("");
-      return;
-    }
-
-    setName(apiKey.name || "");
-    setProtocolType("openai_compat");
-    setModelSlug(apiKey.modelSlug || "");
-    setReasoningEffort(apiKey.reasoningEffort || "");
-    setServiceTier(normalizeEditableServiceTier(apiKey.serviceTier));
-    setRotationStrategy(apiKey.rotationStrategy || "account_rotation");
-    setAccountPlanFilter(apiKey.accountPlanFilter || "all");
-    setAccountGroupFilter(apiKey.accountGroupFilter || "");
-    const resolvedQuotaUnit = resolveQuotaLimitUnit(apiKey.quotaLimitTokens);
-    setQuotaLimitUnit(resolvedQuotaUnit);
-    setQuotaLimitValue(
-      formatQuotaLimitValue(apiKey.quotaLimitTokens, resolvedQuotaUnit),
-    );
-    setGeneratedKey("");
-    setCustomKey("");
-    setUpstreamBaseUrl(apiKey.upstreamBaseUrl || "");
-    setOwnerUserId(
-      memberOwnershipEnabled && apiKeyOwner?.ownerKind === "user"
-        ? apiKeyOwner.ownerUserId || ""
-        : "",
-    );
-  }, [
-    apiKey,
-    apiKeyOwner,
-    billableUsers,
-    distributionEnabled,
-    memberOwnershipEnabled,
-    open,
-  ]);
-
+  const invalidModel = Boolean(modelSlug && models?.models.some(
+    (model) => model.slug === modelSlug && model.supportsTextGeneration === false,
+  ));
+  const hasErrors = Boolean(customError || quotaError || invalidOwner || invalidModel);
   const handleQuotaLimitUnitChange = (unit: QuotaLimitUnit) => {
-    const currentTokens = parseQuotaLimitTokens(quotaLimitValue, quotaLimitUnit);
     setQuotaLimitUnit(unit);
-    if (currentTokens !== null) {
-      setQuotaLimitValue(formatQuotaLimitValue(currentTokens, unit));
+    if (quotaLimitTokenPreview !== null) {
+      setQuotaLimitValue(formatQuotaLimitValue(quotaLimitTokenPreview, unit));
     }
   };
 
-  /**
-   * 函数 `handleSave`
-   *
-   * 作者: gaohongshun
-   *
-   * 时间: 2026-04-02
-   *
-   * # 参数
-   * 无
-   *
-   * # 返回
-   * 返回函数执行结果
-   */
-  const handleSave = async () => {
-    if (!isServiceReady) {
-      toast.info(
-        canAccessManagementRpc
-          ? t("服务未连接，暂时无法保存平台密钥")
-          : t("当前运行环境暂不支持平台密钥管理"),
-      );
-      return;
-    }
-    setIsLoading(true);
-    try {
-      const normalizedOwnerUserId =
-        memberOwnershipEnabled && ownerUserId && ownerUserId !== "__none__"
-          ? ownerUserId
-          : "";
-      if (memberOwnershipEnabled && distributionEnabled && !normalizedOwnerUserId) {
-        throw new Error(t("请选择平台 Key 归属成员"));
-      }
-      const params = {
-        name: name || null,
-        modelSlug: !modelSlug || modelSlug === "auto" ? null : modelSlug,
-        reasoningEffort:
-          !reasoningEffort || reasoningEffort === "auto"
-            ? null
-            : reasoningEffort,
-        serviceTier:
-          !serviceTier || serviceTier === "auto" ? null : serviceTier,
-        protocolType,
-        upstreamBaseUrl: upstreamBaseUrl || null,
-        staticHeadersJson: null,
-        rotationStrategy: isAdminMode ? rotationStrategy : "account_rotation",
-        accountPlanFilter:
-          isAdminMode && usesAccountPlanFilter && accountPlanFilter !== "all"
-            ? accountPlanFilter
-            : null,
-        accountGroupFilter:
-          isAdminMode && usesAccountPlanFilter && accountGroupFilter.trim()
-            ? accountGroupFilter.trim()
-            : null,
-        quotaLimitTokens: quotaLimitTokenPreview,
-        customKey: !apiKey?.id && customKey.trim() ? customKey.trim() : null,
-      };
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
-      let savedKeyId = apiKey?.id || "";
+  const handleSave = async () => {
+    if (!isServiceReady || isLoading || hasErrors) return;
+    setIsLoading(true);
+    const params = {
+      name: name || null,
+      modelSlug: !modelSlug || modelSlug === "auto" ? null : modelSlug,
+      reasoningEffort: !reasoningEffort || reasoningEffort === "auto" ? null : reasoningEffort,
+      serviceTier: !serviceTier || serviceTier === "auto" ? null : serviceTier,
+      protocolType,
+      quotaLimitTokens: quotaLimitTokenPreview,
+      // Omission preserves admin-only routing fields on member edits.
+      ...(isAdminMode ? {
+        rotationStrategy,
+        aggregateApiId: rotationStrategy === "aggregate_api_rotation" ? apiKey?.aggregateApiId || null : null,
+        accountPlanFilter: usesAccountPlanFilter && accountPlanFilter !== "all" ? accountPlanFilter : null,
+        accountGroupFilter: usesAccountPlanFilter ? accountGroupFilter.trim() || null : null,
+      } : {}),
+    };
+    let savedKeyId: string;
+    try {
       if (apiKey?.id) {
         await accountClient.updateApiKey(apiKey.id, params, serviceStatus.addr);
         savedKeyId = apiKey.id;
-        toast.success(t("密钥配置已更新"));
       } else {
-        const result = await accountClient.createApiKey(
-          params,
-          serviceStatus.addr,
-        );
-        savedKeyId = result.id;
-        setGeneratedKey(result.key);
-        toast.success(t("平台密钥已创建"));
+        // Never put the generated secret in component state or the DOM.
+        savedKeyId = (await accountClient.createApiKey(
+          { ...params, customKey: custom.value }, serviceStatus.addr,
+        )).id;
+        setCustomKey("");
       }
-      if (memberOwnershipEnabled && savedKeyId && normalizedOwnerUserId) {
-        await appClient.setApiKeyOwner(
-          {
-            keyId: savedKeyId,
-            ownerKind: "user",
-            ownerUserId: normalizedOwnerUserId,
-            projectId: null,
-          },
-          serviceStatus.addr,
-        );
-        await onOwnerSaved?.();
+    } catch (err) {
+      if (!mounted.current) return;
+      setIsLoading(false);
+      if (custom.value && getAppErrorMessage(err).includes("custom api key already exists")) {
+        setDuplicateKey(true);
+      } else {
+        toast.error(t("保存密钥失败，请检查配置和服务连接。"));
       }
+      return;
+    }
 
+    // Ownership is a separate RPC. A failure here must not offer a second create.
+    let ownerFailed = false;
+    if (changeOwner && savedKeyId) {
+      try {
+        await appClient.setApiKeyOwner(
+          { keyId: savedKeyId, ownerKind: "user", ownerUserId, projectId: null },
+          serviceStatus.addr,
+        );
+      } catch {
+        ownerFailed = true;
+      }
+    }
+    if (!savedKeyId) {
+      toast.error(t("未收到密钥 ID，请先刷新列表确认创建结果，避免重复创建。"));
+    } else if (ownerFailed) {
+      toast.error(t("密钥已保存，归属设置失败。请编辑该密钥重新分配。"));
+    } else {
+      toast.success(apiKey?.id ? t("密钥配置已更新") : t("平台密钥已创建"));
+    }
+    try {
       await Promise.all([
+        changeOwner && savedKeyId && !ownerFailed ? onOwnerSaved?.() : undefined,
         queryClient.invalidateQueries({ queryKey: ["apikeys"] }),
         queryClient.invalidateQueries({ queryKey: ["managed-models-v2"] }),
         queryClient.invalidateQueries({
@@ -418,40 +337,15 @@ export function ApiKeyModal({
         queryClient.invalidateQueries({ queryKey: ["dashboard", "member-summary"] }),
         queryClient.invalidateQueries({ queryKey: CODEX_PROFILE_CANDIDATES_QUERY_KEY }),
       ]);
-      onOpenChange(false);
-    } catch (err: unknown) {
-      toast.error(
-        `操作失败: ${err instanceof Error ? err.message : String(err)}`,
-      );
+    } catch {
+      toast.error(t("密钥已保存，列表刷新失败，请手动刷新。"));
     } finally {
-      setIsLoading(false);
-    }
-  };
-
-  /**
-   * 函数 `copyKey`
-   *
-   * 作者: gaohongshun
-   *
-   * 时间: 2026-04-02
-   *
-   * # 参数
-   * 无
-   *
-   * # 返回
-   * 返回函数执行结果
-   */
-  const copyKey = async () => {
-    try {
-      await copyTextToClipboard(generatedKey);
-      toast.success(t("密钥已复制"));
-    } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      if (mounted.current) onOpenChange(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!isLoading) onOpenChange(next); }}>
       <DialogContent className="glass-card flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[680px] md:max-w-[760px]">
         <DialogHeader className="shrink-0 px-4 pb-4 pt-4 sm:px-6 sm:pt-6">
           <div className="flex items-center gap-3 mb-2">
@@ -463,7 +357,7 @@ export function ApiKeyModal({
             </DialogTitle>
           </div>
           <DialogDescription>
-            {t("配置网关访问凭据，您可以绑定特定模型、推理等级或自定义上游。")}
+            {t("配置网关访问凭据，可按需设置模型、推理等级和额度。")}
           </DialogDescription>
         </DialogHeader>
 
@@ -481,7 +375,7 @@ export function ApiKeyModal({
                 id="name"
                 placeholder={t("例如：主机房 / 测试")}
                 value={name}
-                disabled={!isServiceReady}
+                disabled={!isServiceReady || isLoading}
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
@@ -495,7 +389,7 @@ export function ApiKeyModal({
                   if (!val) return;
                   setRotationStrategy(val);
                 }}
-                disabled={!isServiceReady}
+                disabled={!isServiceReady || isLoading}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue>
@@ -539,9 +433,19 @@ export function ApiKeyModal({
                 spellCheck={false}
                 placeholder={t("留空则自动生成")}
                 value={customKey}
-                disabled={!isServiceReady}
-                onChange={(e) => setCustomKey(e.target.value)}
+                disabled={!isServiceReady || isLoading}
+                aria-invalid={!!customError}
+                aria-describedby={customError ? "customKey-error" : undefined}
+                onChange={(e) => {
+                  setCustomKey(e.target.value);
+                  setDuplicateKey(false);
+                }}
               />
+              {customError && (
+                <p id="customKey-error" role="alert" className="text-xs text-destructive">
+                  {customError}
+                </p>
+              )}
               <p className="text-[11px] text-muted-foreground">
                 {t(
                   "用于复用固定平台密钥；填写后将按该值创建平台密钥，留空则继续随机生成。",
@@ -556,7 +460,7 @@ export function ApiKeyModal({
               <Select
                 value={accountPlanFilter}
                 onValueChange={(val) => val && setAccountPlanFilter(val)}
-                disabled={!isServiceReady}
+                disabled={!isServiceReady || isLoading}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue>
@@ -605,7 +509,7 @@ export function ApiKeyModal({
                       : accountGroupNameFromOption(value),
                   );
                 }}
-                disabled={!isServiceReady}
+                disabled={!isServiceReady || isLoading}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue>
@@ -641,41 +545,57 @@ export function ApiKeyModal({
           ) : null}
 
           {memberOwnershipEnabled ? (
-          <div className="grid gap-2">
-            <Label>{t("归属成员")}</Label>
-            <Select
-              value={ownerUserId || "__none__"}
-              onValueChange={(val) =>
-                setOwnerUserId(val === "__none__" ? "" : String(val || ""))
-              }
-              disabled={!isServiceReady || billableUsers.length === 0}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder={t("选择可分发成员")}>
-                  {(value) => {
-                    const id = String(value || "");
-                    if (!id || id === "__none__") return t("未分配");
-                    return appUserLabel(billableUsersById.get(id));
-                  }}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent align="start">
-                    <SelectGroup>
-                <SelectItem value="__none__">{t("未分配")}</SelectItem>
-                {billableUsers.map((user) => (
-                  <SelectItem key={user.id} value={user.id}>
-                    {appUserLabel(user)}
-                  </SelectItem>
-                ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <p className="text-[11px] text-muted-foreground">
-              {distributionEnabled
-                ? t("额度分发开启时，平台 Key 必须归属到一个成员钱包。")
-                : t("未开启额度分发时可先不分配，开启后再补齐归属。")}
-            </p>
-          </div>
+            <div className="grid gap-2">
+              <Label htmlFor="api-key-owner">{t("归属成员")}</Label>
+              <Select
+                value={ownerUserId || "__none__"}
+                onValueChange={(val) => {
+                  if (val) setSelectedOwnerId(val === "__none__" ? "" : val);
+                }}
+                disabled={!isServiceReady || isLoading || !billableUsers.length}
+              >
+                <SelectTrigger
+                  id="api-key-owner"
+                  className="w-full"
+                  aria-invalid={invalidOwner}
+                  aria-describedby={invalidOwner ? "api-key-owner-error" : undefined}
+                >
+                  <SelectValue>
+                    {ownerUserId
+                      ? billableUsersById.has(ownerUserId)
+                        ? appUserLabel(billableUsersById.get(ownerUserId))
+                        : t("当前归属成员不可用")
+                      : hasProjectOwner
+                        ? t("项目") + ": " + apiKeyOwner.projectId
+                        : t("未分配")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectGroup>
+                    {hasProjectOwner ? (
+                      <SelectItem value="__none__">{t("项目")}: {apiKeyOwner.projectId}</SelectItem>
+                    ) : !existingOwnerId && !distributionEnabled ? (
+                      <SelectItem value="__none__">{t("未分配")}</SelectItem>
+                    ) : null}
+                    {billableUsers.map((user) => (
+                      <SelectItem key={user.id} value={user.id}>
+                        {appUserLabel(user)}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              {invalidOwner && (
+                <p id="api-key-owner-error" role="alert" className="text-xs text-destructive">
+                  {billableUsers.length ? t("请选择平台 Key 归属成员") : t("暂无可分配的活跃成员。")}
+                </p>
+              )}
+              <p className="text-[11px] text-muted-foreground">
+                {distributionEnabled
+                  ? t("额度分发开启时，平台 Key 必须归属到一个成员钱包。")
+                  : t("未开启额度分发时可先不分配，开启后再补齐归属。")}
+              </p>
+            </div>
           ) : null}
 
           <div className="grid gap-2">
@@ -684,45 +604,52 @@ export function ApiKeyModal({
               <Input
                 id="quotaLimitTokens"
                 inputMode="decimal"
-                min={0}
+                aria-invalid={!!quotaError}
+                aria-describedby={quotaError ? "quotaLimitTokens-error" : undefined}
                 placeholder={t("不填表示不限制")}
                 value={quotaLimitValue}
-                disabled={!isServiceReady}
-                onChange={(e) =>
-                  setQuotaLimitValue(sanitizeQuotaLimitValue(e.target.value))
-                }
+                disabled={!isServiceReady || isLoading}
+                onChange={(e) => setQuotaLimitValue(e.target.value)}
               />
               <Select
                 value={quotaLimitUnit}
                 onValueChange={(value) =>
                   handleQuotaLimitUnitChange(value as QuotaLimitUnit)
                 }
-                disabled={!isServiceReady}
+                disabled={!isServiceReady || isLoading}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="end">
-                    <SelectGroup>
-                  <SelectItem value="k">{t("K")}</SelectItem>
-                  <SelectItem value="m">{t("M")}</SelectItem>
+                  <SelectGroup>
+                    <SelectItem value="k">{t("K")}</SelectItem>
+                    <SelectItem value="m">{t("M")}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              {quotaLimitTokenPreview === null
-                ? t(
-                    "达到上限后，这把平台密钥的新请求会被拒绝；已在途请求会按完成后的真实用量继续统计。",
-                  )
-                : `${t("折算")} ${quotaLimitTokenPreview.toLocaleString(
-                    "zh-CN",
-                  )} Token ≈ ${formatQuotaLimitUsd(quotaLimitUsdPreview)} (${t(
-                    "按",
-                  )} $${QUOTA_LIMIT_REFERENCE_PRICE_USD_PER_1K_TOKENS.toFixed(
-                    2,
-                  )} / 1K Token ${t("参考估算")})`}
-            </p>
+            {quotaError ? (
+              <p id="quotaLimitTokens-error" role="alert" className="text-xs text-destructive">
+                {quotaError === "format"
+                  ? t("请输入正数，使用小数点分隔；留空表示不限额。")
+                  : t("折算后额度须在 1 至 9,007,199,254,740,991 Token 之间。")}
+              </p>
+            ) : (
+              <p className="text-[11px] text-muted-foreground">
+                {quotaLimitTokenPreview === null
+                  ? t(
+                      "达到上限后，这把平台密钥的新请求会被拒绝；已在途请求会按完成后的真实用量继续统计。",
+                    )
+                  : `${t("折算")} ${quotaLimitTokenPreview.toLocaleString(
+                      "zh-CN",
+                    )} Token ≈ ${formatQuotaLimitUsd(quotaLimitUsdPreview)} (${t(
+                      "按",
+                    )} $${QUOTA_LIMIT_REFERENCE_PRICE_USD_PER_1K_TOKENS.toFixed(
+                      2,
+                    )} / 1K Token ${t("参考估算")})`}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -730,8 +657,7 @@ export function ApiKeyModal({
               <Label>{t("协议类型")}</Label>
               <Select
                 value={protocolType}
-                onValueChange={(val) => val && setProtocolType(val)}
-                disabled={!isServiceReady}
+                disabled={!isServiceReady || isLoading}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue>
@@ -744,10 +670,10 @@ export function ApiKeyModal({
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent align="start">
-                    <SelectGroup>
-                  <SelectItem value="openai_compat">
-                    {t("通配兼容 (Codex / Claude Code / Gemini CLI)")}
-                  </SelectItem>
+                  <SelectGroup>
+                    <SelectItem value={protocolType}>
+                      {t("通配兼容 (Codex / Claude Code / Gemini CLI)")}
+                    </SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -756,36 +682,19 @@ export function ApiKeyModal({
               </p>
             </div>
             <div className="grid gap-2 content-start">
-              <Label>{t("绑定模型 (可选)")}</Label>
-              <Select
+              <Label htmlFor="api-key-model">{t("绑定模型 (可选)")}</Label>
+              <ApiKeyModelSelect
+                models={models?.models || []}
                 value={modelSlug}
-                onValueChange={(val) => val && setModelSlug(val)}
-                disabled={!isServiceReady}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={t("跟随请求")}>
-                    {(value) => {
-                      const nextValue = String(value || "").trim();
-                      if (!nextValue || nextValue === "auto") return t("跟随请求");
-                      const resolvedModel = findBestMatchingModel(
-                        models?.models || [],
-                        nextValue,
-                      );
-                      return resolvedModel?.displayName || modelLabelMap[nextValue] || nextValue;
-                    }}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent align="start">
-                    <SelectGroup>
-                  <SelectItem value="auto">{t("跟随请求")}</SelectItem>
-                  {visibleModels.map((model) => (
-                    <SelectItem key={model.slug} value={model.slug}>
-                      {model.displayName || model.slug}
-                    </SelectItem>
-                  ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                onValueChange={setModelSlug}
+                disabled={!isServiceReady || isLoading}
+                invalid={invalidModel}
+              />
+              {invalidModel && (
+                <p id="api-key-model-error" role="alert" className="text-xs text-destructive">
+                  {t("图片专用模型不能作为文本主模型，请选择文本模型或跟随请求。")}
+                </p>
+              )}
               <p className="text-[11px] text-muted-foreground">
                 {t("选择“跟随请求”时，会使用请求体里的实际模型；请求日志展示的是最终生效模型。")}
               </p>
@@ -798,7 +707,7 @@ export function ApiKeyModal({
               <Select
                 value={reasoningEffort}
                 onValueChange={(val) => val && setReasoningEffort(val)}
-                disabled={!isServiceReady}
+                disabled={!isServiceReady || isLoading}
               >
                 <SelectTrigger className="w-full">
                     <SelectValue placeholder={t("跟随请求等级")}>
@@ -829,7 +738,7 @@ export function ApiKeyModal({
               <Select
                 value={serviceTier}
                 onValueChange={(val) => val && setServiceTier(val)}
-                disabled={!isServiceReady}
+                disabled={!isServiceReady || isLoading}
               >
                 <SelectTrigger className="w-full">
                     <SelectValue placeholder={t("跟随请求")}>
@@ -855,45 +764,19 @@ export function ApiKeyModal({
               </p>
             </div>
           </div>
-
-          {generatedKey && (
-            <div className="space-y-2 pt-4 border-t">
-              <Label className="text-xs text-primary flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5" /> {t("平台密钥已生成")}
-              </Label>
-              <div className="flex gap-2">
-                <Input
-                  value={generatedKey}
-                  readOnly
-                  className="font-mono text-sm bg-primary/5"
-                />
-                <Button
-                  variant="outline"
-                  onClick={() => void copyKey()}
-                  disabled={!generatedKey}
-                >
-                  <Clipboard className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
 
         <DialogFooter className="mx-0 mb-0 shrink-0 rounded-none px-4 sm:px-6">
           <DialogClose
             className={buttonVariants({ variant: "ghost" })}
             type="button"
+            disabled={isLoading}
           >
-            {generatedKey ? t("关闭") : t("取消")}
+            {t("取消")}
           </DialogClose>
-          {!generatedKey && (
-            <Button
-              onClick={handleSave}
-              disabled={!isServiceReady || isLoading}
-            >
-              {isLoading ? t("保存中...") : t("完成")}
-            </Button>
-          )}
+          <Button onClick={handleSave} disabled={!isServiceReady || isLoading || hasErrors}>
+            {isLoading ? t("保存中...") : t("完成")}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

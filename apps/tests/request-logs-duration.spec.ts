@@ -89,6 +89,7 @@ async function mockLogs(
   const log = { ...REQUEST_LOG, ...options.log };
   const role = options.role || "admin";
   const state = {
+    filters: [] as { query: string; statusFilter: string; page: number; startTs?: number }[],
     requestedPages: [] as number[], detailTraces: [] as string[], methods: [] as string[],
     ranges: [] as { startTs: number; endTs: number }[], fail: false, empty: false,
   };
@@ -124,6 +125,7 @@ async function mockLogs(
     }] : [] });
     if (method === "requestlog/list" || method === "requestlog/list_with_summary") {
       const requestedPage = Number(params.page) || 1;
+      state.filters.push(params);
       state.requestedPages.push(requestedPage);
       state.ranges.push({ startTs: params.startTs, endTs: params.endTs });
       if (state.fail) return route.fulfill({ json: {
@@ -174,8 +176,11 @@ test("request logs retain durations, routes and pagination in table view", async
   await page.getByRole("button", { name: "确定", exact: true }).click();
   await expect.poll(() => state.requestedPages).toContain(3);
   await expect(page.getByText("第 3 / 3 页")).toBeVisible();
+  await expect(page.getByLabel("跳至")).toHaveValue("3");
+  await page.getByLabel("跳至").fill("2");
   await page.getByRole("button", { name: "首页", exact: true }).click();
   await expect(page.getByText("第 1 / 3 页")).toBeVisible();
+  await expect(page.getByLabel("跳至")).toHaveValue("1");
   await expect(page.getByRole("button", { name: "首页", exact: true })).toBeDisabled();
 });
 
@@ -335,4 +340,52 @@ test("log query failures keep filters, distinguish stale data and retry without 
   await expect(page.getByText("没有符合当前筛选条件的请求日志。")).toBeVisible();
   await expect(entry).toHaveCount(0);
   await expect(retry).toHaveCount(0);
+});
+
+test("targeted log visits reset old filters, ordinary navigation keeps them and IDs stay out of URLs", async ({ page }) => {
+  const state = await mockLogs(page, { aggregateKey: true, log: { status_code: 200, error: "stream failed" } });
+  const input = page.getByLabel("搜索路径、账号或密钥 ID...");
+  const errors = page.getByRole("button", { name: "异常请求", exact: true });
+  const visitKey = page.getByRole("button", { name: "查看该密钥的请求日志" });
+  const keyFilter = { query: "key:=key-duration-1", statusFilter: "all", page: 1 };
+  await page.goto("/apikeys/");
+  await visitKey.click();
+  await expect(page).toHaveURL(/\/logs\/$/);
+  await expect(input).toHaveValue(keyFilter.query);
+  await expect.poll(() => state.filters.at(-1)).toMatchObject(keyFilter);
+  await errors.click();
+  await expect.poll(() => state.filters.at(-1)).toMatchObject({ ...keyFilter, statusFilter: "error" });
+  await page.getByRole("button", { name: "展开筛选" }).click();
+  await page.getByRole("button", { name: "最近30分钟" }).click();
+  await expect.poll(() => state.filters.at(-1)?.startTs).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "下一页" }).click();
+  await expect(page.getByText("第 2 / 3 页")).toBeVisible();
+  await page.getByRole("link", { name: "平台密钥", exact: true }).click();
+  await page.getByRole("link", { name: "请求日志", exact: true }).click();
+  await expect(errors).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("第 2 / 3 页")).toBeVisible();
+  await page.getByRole("link", { name: "平台密钥", exact: true }).click();
+  await visitKey.click();
+  await expect.poll(() => state.filters.at(-1)).toMatchObject(keyFilter);
+  expect(state.filters.at(-1)?.startTs).toBeFalsy();
+  await expect(errors).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("link", { name: /聚合\s*API/ }).click();
+  await page.getByRole("button", { name: "查看该来源的请求日志" }).click();
+  await expect(page).toHaveURL(/\/logs\/$/);
+  await expect.poll(() => state.filters.at(-1)).toMatchObject({
+    ...keyFilter, query: "source_id:=aggregate-fallback",
+  });
+  await expect(input).toHaveValue("source_id:=aggregate-fallback");
+});
+
+test("the dashboard error link and its direct URL request actual errors", async ({ page }) => {
+  const state = await mockLogs(page);
+  await page.goto("/");
+  const link = page.getByRole("link", { name: "查看异常请求" });
+  await expect(link).toHaveAttribute("href", "/logs/?status=error");
+  await link.click();
+  await expect.poll(() => state.filters.at(-1)?.statusFilter).toBe("error");
+  await expect(page.getByRole("button", { name: "异常请求", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/logs/?status=error");
+  await expect(page.getByRole("button", { name: "异常请求", exact: true })).toHaveAttribute("aria-pressed", "true");
 });

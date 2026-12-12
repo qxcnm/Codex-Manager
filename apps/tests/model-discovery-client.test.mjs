@@ -31,13 +31,20 @@ test.beforeEach(() => { calls.length = 0; outcomes.length = 0; });
 
 test("model discovery list preserves saved task results and service addressing", async () => {
   const payload = { items: [{ sourceKind: "openai_account", sourceId: "account-1", enabled: false }] };
-  outcomes.push(payload);
+  outcomes.push(payload, { items: [] }, { items: [] });
   assert.equal(await modelDiscoveryClient.list(), payload);
   assert.deepEqual(calls[0], ["service_model_discovery_list", { addr: "default-service" }]);
   await modelDiscoveryClient.list("explicit-service");
   assert.equal(calls[1][1].addr, "explicit-service");
   await modelDiscoveryClient.list(null);
   assert.equal(calls[2][1].addr, null);
+});
+
+test("invalid discovery lists reject before they reach the sync controls", async () => {
+  for (const result of [undefined, {}, { items: {} }, { items: [null] }, { items: [{}] }]) {
+    outcomes.push(result);
+    await assert.rejects(modelDiscoveryClient.list(), /Invalid modelDiscovery\/list response/);
+  }
 });
 
 test("disabling discovery preserves false and omits an unspecified interval", async () => {

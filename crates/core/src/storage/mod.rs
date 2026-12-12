@@ -1687,6 +1687,7 @@ pub struct ModelCatalogStorageSnapshot {
 pub struct Storage {
     conn: Connection,
     applied_migrations: Mutex<Option<HashSet<String>>>,
+    request_log_summary: Mutex<Option<request_logs::CachedLogSummary>>,
 }
 
 const REQUEST_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
@@ -1698,6 +1699,7 @@ impl Storage {
     pub fn shared_handle(&self) -> Self {
         Self {
             conn: self.conn.clone(),
+            request_log_summary: Mutex::new(None),
             applied_migrations: Mutex::new(self.migration_cache().clone()),
         }
     }
@@ -1722,6 +1724,7 @@ impl Storage {
         )?;
         Ok(Self {
             conn,
+            request_log_summary: Mutex::new(None),
             applied_migrations: Mutex::new(None),
         })
     }
@@ -1765,6 +1768,7 @@ impl Storage {
         Self::configure_connection(&conn)?;
         Ok(Self {
             conn,
+            request_log_summary: Mutex::new(None),
             applied_migrations: Mutex::new(None),
         })
     }
@@ -2441,6 +2445,14 @@ impl Storage {
         self.ensure_request_log_first_response_column()?;
         self.ensure_request_log_route_detail_columns()?;
         self.ensure_request_log_visibility_column()?;
+        self.apply_compat_migration("148_request_logs_visible_order", |storage| {
+            // Replace the old index atomically, including on interruption or a full disk.
+            let tx = storage.conn.transaction()?;
+            tx.execute_batch(include_str!(
+                "../../migrations/148_request_logs_visible_order.sql"
+            ))?;
+            tx.commit()
+        })?;
         self.ensure_account_subscriptions_table()?;
         self.ensure_account_proxy_settings_table()?;
         self.ensure_proxy_profiles_table()?;
