@@ -57,6 +57,10 @@ export function RequestLogsTabContent({
   summary,
   logs,
   isLogsLoading,
+  isFetching,
+  isLogsError,
+  showSummary,
+  hasActiveLogFilter,
   currentPage,
   totalPages,
   accountNameMap,
@@ -94,6 +98,10 @@ export function RequestLogsTabContent({
   summary: RequestLogFilterSummary;
   logs: RequestLog[];
   isLogsLoading: boolean;
+  isFetching: boolean;
+  isLogsError: boolean;
+  showSummary: boolean;
+  hasActiveLogFilter: boolean;
   currentPage: number;
   totalPages: number;
   accountNameMap: Map<string, string>;
@@ -123,6 +131,7 @@ export function RequestLogsTabContent({
     setJumpPageInput(String(currentPage));
   }, [currentPage]);
 
+  const matchCount = showSummary ? `${t("共")} ${summary.filteredCount} ${t("条匹配日志")}` : null;
   const submitJumpPage = () => {
     const parsedPage = jumpPageInput.trim() ? Number(jumpPageInput) : currentPage;
     const targetPage = Number.isInteger(parsedPage)
@@ -175,9 +184,11 @@ export function RequestLogsTabContent({
                     variant="outline"
                     size="sm"
                     className="h-9 rounded-lg bg-background/50 px-3"
+                    disabled={isFetching || !serviceConnected}
                     onClick={onRefresh}
                   >
-                    <RefreshCw className="mr-1.5 h-4 w-4" /> {t("刷新")}
+                    <RefreshCw className={cn("mr-1.5 h-4 w-4", isFetching && "animate-spin")} />
+                    {t("刷新")}
                   </Button>
                   {isAdminMode ? (
                     <Button
@@ -185,7 +196,7 @@ export function RequestLogsTabContent({
                       size="sm"
                       className="h-9 rounded-lg border-destructive/20 bg-background/50 px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={onOpenClearConfirm}
-                      disabled={clearMutationPending}
+                      disabled={clearMutationPending || !serviceConnected || !showSummary || isLogsError}
                     >
                       <Trash2 className="mr-1.5 h-4 w-4" /> {t("清空日志")}
                     </Button>
@@ -338,7 +349,7 @@ export function RequestLogsTabContent({
               ) : null}
             </div>
 
-            {filtersExpanded ? (
+            {filtersExpanded && showSummary ? (
               <div className="grid gap-2 border-t border-border/50 bg-muted/15 p-3 sm:grid-cols-2 xl:grid-cols-4">
                 <SummaryCard
                   title={t("当前结果")}
@@ -394,7 +405,7 @@ export function RequestLogsTabContent({
                 {view === "timeline" ? t("请求时间线") : t("请求明细")}
               </CardTitle>
               <div className="mt-1 text-xs leading-5 text-muted-foreground">
-                {t("共")} {summary.filteredCount} {t("条匹配日志")}
+                {matchCount}
               </div>
             </div>
             <ToggleGroup
@@ -418,7 +429,19 @@ export function RequestLogsTabContent({
           </div>
         </CardHeader>
         <CardContent className="px-0">
-          {view === "timeline" ? (
+          {isLogsError ? (
+            <div role="alert" className="flex items-center justify-between gap-3 bg-destructive/5 px-5 py-4 text-sm text-destructive">
+              {showSummary ? t("刷新失败，当前显示上次查询结果。") : t("请求日志查询失败，筛选条件已保留。")}
+              <Button variant="outline" size="sm" onClick={onRefresh} disabled={isFetching}>
+                {t("重试")}
+              </Button>
+            </div>
+          ) : null}
+          {isLogsError && !logs.length ? null : showSummary && !logs.length && hasActiveLogFilter && !isDirectAccountMode ? (
+            <div role="status" className="px-5 py-12 text-center text-sm text-muted-foreground">
+              {t("没有符合当前筛选条件的请求日志。")}
+            </div>
+          ) : view === "timeline" ? (
             <RequestLogTimeline
               t={t} logs={logs} isLogsLoading={isLogsLoading}
               serviceConnected={serviceConnected} isDirectAccountMode={isDirectAccountMode}
@@ -438,7 +461,7 @@ export function RequestLogsTabContent({
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-2">
         <div className="text-xs text-muted-foreground">
-          {t("共")} {summary.filteredCount} {t("条匹配日志")}
+          {matchCount}
         </div>
         <div className="flex flex-wrap items-center gap-4 sm:gap-6">
           <div className="flex items-center gap-2">
@@ -480,7 +503,7 @@ export function RequestLogsTabContent({
               {t("上一页")}
             </Button>
             <div className="min-w-[68px] text-center text-xs font-medium">
-              {t("第")} {currentPage} / {totalPages} {t("页")}
+              {t("第")} {currentPage} / {showSummary ? totalPages : "–"} {t("页")}
             </div>
             <Button
               variant="outline"

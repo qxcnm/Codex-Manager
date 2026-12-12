@@ -1,7 +1,6 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
-#[cfg(test)]
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
 use codexmanager_core::storage::now_ts;
 
@@ -21,178 +20,45 @@ struct RequestGateLockTable {
 
 static REQUEST_GATE_LOCKS: OnceLock<Mutex<RequestGateLockTable>> = OnceLock::new();
 
-#[derive(Debug)]
-pub(crate) enum RequestGateAcquireError {
-    Poisoned,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RequestGateLane {
+    Exclusive,
+    Stream,
+    NonStream,
 }
 
 #[derive(Default)]
-struct RequestGateState {
-    held: bool,
-}
-
 pub(crate) struct RequestGateLock {
-    state: Mutex<RequestGateState>,
-    available: Condvar,
-    async_available: tokio::sync::Notify,
+    stream: Arc<AsyncMutex<()>>,
+    non_stream: Arc<AsyncMutex<()>>,
 }
 
 impl RequestGateLock {
-    /// 函数 `new`
-    ///
-    /// 作者: gaohongshun
-    ///
-    /// 时间: 2026-04-02
-    ///
-    /// # 参数
-    /// 无
-    ///
-    /// # 返回
-    /// 返回函数执行结果
-    fn new() -> Self {
-        Self {
-            state: Mutex::new(RequestGateState::default()),
-            available: Condvar::new(),
-            async_available: tokio::sync::Notify::new(),
+    pub(crate) async fn acquire(self: &Arc<Self>, lane: RequestGateLane) -> RequestGateGuard {
+        // Both modes use the same pair of FIFO locks. Always take stream first
+        // for exclusive requests, including on reload. Dropping a pending wait
+        // (timeout/disconnect) also releases any partially acquired permit.
+        let stream = match lane {
+            RequestGateLane::NonStream => None,
+            _ => Some(Arc::clone(&self.stream).lock_owned().await),
+        };
+        let non_stream = match lane {
+            RequestGateLane::Stream => None,
+            _ => Some(Arc::clone(&self.non_stream).lock_owned().await),
+        };
+        RequestGateGuard {
+            _stream: stream,
+            _non_stream: non_stream,
+            _scope: Arc::clone(self),
         }
-    }
-
-    /// 函数 `try_acquire`
-    ///
-    /// 作者: gaohongshun
-    ///
-    /// 时间: 2026-04-02
-    ///
-    /// # 参数
-    /// - crate: 参数 crate
-    ///
-    /// # 返回
-    /// 返回函数执行结果
-    pub(crate) fn try_acquire(
-        self: &Arc<Self>,
-    ) -> Result<Option<RequestGateGuard>, RequestGateAcquireError> {
-        let mut state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(_) => {
-                log::warn!("event=lock_poisoned lock=request_gate_state action=skip");
-                return Err(RequestGateAcquireError::Poisoned);
-            }
-        };
-        if state.held {
-            return Ok(None);
-        }
-        state.held = true;
-        drop(state);
-        Ok(Some(RequestGateGuard {
-            lock: Arc::clone(self),
-        }))
-    }
-
-    pub(crate) async fn acquire_async(
-        self: &Arc<Self>,
-    ) -> Result<RequestGateGuard, RequestGateAcquireError> {
-        loop {
-            // Register before checking the state so release cannot be lost
-            // between the check and the first poll of the notification.
-            let notified = self.async_available.notified();
-            tokio::pin!(notified);
-            notified.as_mut().enable();
-            if let Some(guard) = self.try_acquire()? {
-                return Ok(guard);
-            }
-            notified.await;
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn acquire(self: &Arc<Self>) -> Result<RequestGateGuard, RequestGateAcquireError> {
-        let state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(_) => {
-                log::warn!("event=lock_poisoned lock=request_gate_state action=skip_wait");
-                return Err(RequestGateAcquireError::Poisoned);
-            }
-        };
-        let Ok(mut state) = self.available.wait_while(state, |state| state.held) else {
-            log::warn!("event=lock_poisoned lock=request_gate_state action=skip_wait_while");
-            return Err(RequestGateAcquireError::Poisoned);
-        };
-        state.held = true;
-        drop(state);
-        Ok(RequestGateGuard {
-            lock: Arc::clone(self),
-        })
-    }
-
-    /// 函数 `acquire_with_timeout`
-    ///
-    /// 作者: gaohongshun
-    ///
-    /// 时间: 2026-04-02
-    ///
-    /// # 参数
-    /// - crate: 参数 crate
-    ///
-    /// # 返回
-    /// 返回函数执行结果
-    #[cfg(test)]
-    pub(crate) fn acquire_with_timeout(
-        self: &Arc<Self>,
-        timeout: Duration,
-    ) -> Result<Option<RequestGateGuard>, RequestGateAcquireError> {
-        let state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(_) => {
-                log::warn!("event=lock_poisoned lock=request_gate_state action=skip_wait");
-                return Err(RequestGateAcquireError::Poisoned);
-            }
-        };
-        let wait_result = self
-            .available
-            .wait_timeout_while(state, timeout, |state| state.held);
-        let Ok((mut state, _)) = wait_result else {
-            log::warn!("event=lock_poisoned lock=request_gate_state action=skip_wait_timeout");
-            return Err(RequestGateAcquireError::Poisoned);
-        };
-        if state.held {
-            return Ok(None);
-        }
-        state.held = true;
-        drop(state);
-        Ok(Some(RequestGateGuard {
-            lock: Arc::clone(self),
-        }))
     }
 }
 
 pub(crate) struct RequestGateGuard {
-    lock: Arc<RequestGateLock>,
-}
-
-impl Drop for RequestGateGuard {
-    /// 函数 `drop`
-    ///
-    /// 作者: gaohongshun
-    ///
-    /// 时间: 2026-04-02
-    ///
-    /// # 参数
-    /// - self: 参数 self
-    ///
-    /// # 返回
-    /// 无
-    fn drop(&mut self) {
-        let mut state = match self.lock.state.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => {
-                log::warn!("event=lock_poisoned lock=request_gate_state action=recover_release");
-                poisoned.into_inner()
-            }
-        };
-        state.held = false;
-        self.lock.available.notify_one();
-        self.lock.async_available.notify_one();
-    }
+    _stream: Option<OwnedMutexGuard<()>>,
+    _non_stream: Option<OwnedMutexGuard<()>>,
+    // Keep the table entry live until deferred response accounting finishes.
+    _scope: Arc<RequestGateLock>,
 }
 
 /// 函数 `gate_key`
@@ -244,7 +110,7 @@ pub(crate) fn request_gate_lock(
         .entries
         .entry(gate_key(key_id, path, model))
         .or_insert_with(|| RequestGateLockEntry {
-            lock: Arc::new(RequestGateLock::new()),
+            lock: Arc::new(RequestGateLock::default()),
             last_seen_at: now,
         });
     entry.last_seen_at = now;
@@ -290,7 +156,10 @@ fn maybe_cleanup_request_gate_locks(table: &mut RequestGateLockTable, now: i64) 
 pub(super) fn clear_runtime_state() {
     let lock = REQUEST_GATE_LOCKS.get_or_init(|| Mutex::new(RequestGateLockTable::default()));
     let mut table = crate::lock_utils::lock_recover(lock, "request_gate_locks");
-    table.entries.clear();
+    // Reload must not create a second gate alongside in-flight requests or waiters.
+    table
+        .entries
+        .retain(|_, entry| Arc::strong_count(&entry.lock) > 1);
     table.last_cleanup_at = 0;
 }
 

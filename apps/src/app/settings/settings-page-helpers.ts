@@ -15,6 +15,8 @@ export const ENV_DESCRIPTION_MAP: Record<string, string> = {
     "控制 CM 接入的 Codex 原生图片请求，并作为兼容 Images API 未指定 model 时的默认值；默认 gpt-image-2，请从列表中选择图片型号。",
   CODEXMANAGER_COMPACT_API_PATH:
     "控制 compact 请求实际转发到哪个上游路径；默认 /v1/responses/compact，可改成 /v1/chat/completions。",
+  CODEXMANAGER_REQUEST_GATE_SPLIT_STREAM:
+    "同一 Key、路径和模型下，非流式请求不必等待长流结束。只有一个候选账号且单账号并发上限为 1 时，仍共用队列。",
   CODEXMANAGER_UPSTREAM_TOTAL_TIMEOUT_MS:
     "控制单次上游请求允许持续的最长时间，单位毫秒；超过后会主动结束请求并返回超时错误。",
   CODEXMANAGER_UPSTREAM_STREAM_TIMEOUT_MS:

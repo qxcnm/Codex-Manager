@@ -55,6 +55,8 @@ import {
   DeleteUnavailableFreeResult,
   readAccountExportResult,
   readAccountImportResult,
+  splitImportContents,
+  mergeAccountImportResults,
   readAccountTestStartResult,
   readAccountWarmupResult,
   readDeleteAccountsByStatusesResult,
@@ -214,88 +216,6 @@ interface AggregateApiPayload {
   balanceQueryConfigJson?: string | null;
 }
 
-const MAX_IMPORT_RPC_BODY_BYTES = 4 * 1024 * 1024;
-const MAX_IMPORT_ERROR_ITEMS = 50;
-
-/**
- * 函数 `createEmptyImportResult`
- *
- * 作者: gaohongshun
- *
- * 时间: 2026-04-02
- *
- * # 参数
- * 无
- *
- * # 返回
- * 返回函数执行结果
- */
-function createEmptyImportResult(): AccountImportResult {
-  return {
-    total: 0,
-    created: 0,
-    updated: 0,
-    failed: 0,
-    errors: [],
-    importedAccountIds: [],
-  };
-}
-
-/**
- * 函数 `estimateImportRequestBytes`
- *
- * 作者: gaohongshun
- *
- * 时间: 2026-04-02
- *
- * # 参数
- * - contents: 参数 contents
- *
- * # 返回
- * 返回函数执行结果
- */
-function estimateImportRequestBytes(contents: string[]): number {
-  return new Blob([JSON.stringify({ contents })]).size;
-}
-
-/**
- * 函数 `splitImportContents`
- *
- * 作者: gaohongshun
- *
- * 时间: 2026-04-02
- *
- * # 参数
- * - contents: 参数 contents
- *
- * # 返回
- * 返回函数执行结果
- */
-function splitImportContents(contents: string[]): string[][] {
-  const chunks: string[][] = [];
-  let current: string[] = [];
-
-  for (const content of contents) {
-    const next = current.concat(content);
-    if (current.length > 0 && estimateImportRequestBytes(next) > MAX_IMPORT_RPC_BODY_BYTES) {
-      chunks.push(current);
-      current = [content];
-      if (estimateImportRequestBytes(current) > MAX_IMPORT_RPC_BODY_BYTES) {
-        throw new Error("单条导入内容过大，请拆分后重试");
-      }
-      continue;
-    }
-
-    current = next;
-  }
-
-  if (current.length > 0) {
-    chunks.push(current);
-  }
-
-  return chunks;
-}
-
 function normalizeUsageRefreshResult(payload: unknown): AccountUsageRefreshResult {
   const source =
     payload && typeof payload === "object" && !Array.isArray(payload)
@@ -322,103 +242,14 @@ function normalizeUsageRefreshResult(payload: unknown): AccountUsageRefreshResul
   };
 }
 
-/**
- * 函数 `mergeImportResult`
- *
- * 作者: gaohongshun
- *
- * 时间: 2026-04-02
- *
- * # 参数
- * - target: 参数 target
- * - source: 参数 source
- * - indexOffset: 参数 indexOffset
- *
- * # 返回
- * 返回函数执行结果
- */
-function mergeImportResult(
-  target: AccountImportResult,
-  source: AccountImportResult,
-  indexOffset: number
-) {
-  target.total = (target.total || 0) + (source.total || 0);
-  target.created = (target.created || 0) + (source.created || 0);
-  target.updated = (target.updated || 0) + (source.updated || 0);
-  target.failed = (target.failed || 0) + (source.failed || 0);
-  const importedAccountIds = source.importedAccountIds || [];
-  if (!target.importedAccountIds) {
-    target.importedAccountIds = [];
-  }
-  for (const accountId of importedAccountIds) {
-    const normalizedAccountId = String(accountId || "").trim();
-    if (
-      normalizedAccountId &&
-      !target.importedAccountIds.includes(normalizedAccountId)
-    ) {
-      target.importedAccountIds.push(normalizedAccountId);
-    }
-  }
-  if (source.usageRefreshAccountIds !== undefined) {
-    if (!target.usageRefreshAccountIds) {
-      target.usageRefreshAccountIds = [];
-    }
-    for (const accountId of source.usageRefreshAccountIds) {
-      const normalizedAccountId = String(accountId || "").trim();
-      if (
-        normalizedAccountId &&
-        !target.usageRefreshAccountIds.includes(normalizedAccountId)
-      ) {
-        target.usageRefreshAccountIds.push(normalizedAccountId);
-      }
-    }
-  }
-
-  const errors = source.errors || [];
-  if (!target.errors) {
-    target.errors = [];
-  }
-  for (const error of errors) {
-    if (target.errors.length >= MAX_IMPORT_ERROR_ITEMS) {
-      break;
-    }
-    target.errors.push({
-      index: (error.index || 0) + indexOffset,
-      message: error.message || "",
-    });
-  }
-}
-
-/**
- * 函数 `importAccountContents`
- *
- * 作者: gaohongshun
- *
- * 时间: 2026-04-02
- *
- * # 参数
- * - contents: 参数 contents
- *
- * # 返回
- * 返回函数执行结果
- */
 async function importAccountContents(contents: string[]): Promise<AccountImportResult> {
-  const batches = splitImportContents(contents);
-  if (batches.length === 0) {
-    return createEmptyImportResult();
-  }
-
-  const merged = createEmptyImportResult();
-  let processed = 0;
-  for (const batch of batches) {
-    const imported = readAccountImportResult(
+  const results: AccountImportResult[] = [];
+  for (const batch of splitImportContents(contents)) {
+    results.push(readAccountImportResult(
       await invoke<unknown>("service_account_import", withAddr({ contents: batch }))
-    );
-    mergeImportResult(merged, imported, processed);
-    processed += batch.length;
+    ));
   }
-
-  return merged;
+  return mergeAccountImportResults(results);
 }
 
 export const accountClient = {

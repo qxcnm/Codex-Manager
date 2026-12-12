@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import type { EnvOverrideCatalogItem } from "@/types";
 
@@ -83,6 +84,8 @@ export function EnvTabContent({
   onResetAllEnv,
 }: EnvTabContentProps) {
   const isImageToolModel = selectedEnvKey === "CODEXMANAGER_CODEX_IMAGE_TOOL_MODEL";
+  const isSplitStream = selectedEnvKey === "CODEXMANAGER_REQUEST_GATE_SPLIT_STREAM";
+  const splitEnabled = isSplitStream && /^(1|true|yes|on)$/i.test(selectedEnvValue.trim());
   const hasInvalidImageToolModel =
     isImageToolModel && !IMAGE_TOOL_MODELS.includes(selectedEnvValue);
 
@@ -220,8 +223,27 @@ export function EnvTabContent({
 
                 <FieldGroup>
                   <Field data-invalid={hasInvalidImageToolModel || undefined}>
-                    <FieldLabel htmlFor="env-override-value">{t("当前值")}</FieldLabel>
-                    {isImageToolModel ? (
+                    <FieldLabel htmlFor="env-override-value">
+                      {t("当前值")}
+                      {isSplitStream ? (
+                        <span className="sr-only">{t("请求闸门：流式与非流式分开排队")}</span>
+                      ) : null}
+                    </FieldLabel>
+                    {isSplitStream ? (
+                      <div className="flex min-h-11 items-center gap-3">
+                        <Switch
+                          id="env-override-value"
+                          checked={splitEnabled}
+                          disabled={isSaving}
+                          onCheckedChange={(checked) =>
+                            onSelectedEnvValueChange(checked ? "1" : "0")
+                          }
+                        />
+                        <span className="text-sm">
+                          {splitEnabled ? t("已开启") : t("未启用")} ({splitEnabled ? "1" : "0"})
+                        </span>
+                      </div>
+                    ) : isImageToolModel ? (
                       <Select
                         items={IMAGE_TOOL_MODEL_LABELS}
                         disabled={isSaving}

@@ -1,4 +1,5 @@
 use rfd::FileDialog;
+use std::collections::{HashMap, HashSet};
 
 use crate::app_storage::{
     read_account_import_contents_from_directory, read_account_import_contents_from_files,
@@ -9,32 +10,26 @@ use crate::rpc_client::rpc_call;
 const MAX_IMPORT_RPC_BODY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_IMPORT_ERROR_ITEMS: usize = 50;
 
-fn estimate_import_request_bytes(contents: &[String]) -> Result<usize, String> {
-    serde_json::to_vec(&serde_json::json!({ "contents": contents }))
-        .map(|bytes| bytes.len())
-        .map_err(|err| format!("serialize import batch failed: {err}"))
-}
-
 fn split_import_contents(contents: Vec<String>) -> Result<Vec<Vec<String>>, String> {
+    const OVERHEAD: usize = br#"{"contents":[]}"#.len();
     let mut chunks = Vec::new();
-    let mut current: Vec<String> = Vec::new();
-
+    let mut current = Vec::new();
+    let mut bytes = OVERHEAD;
     for content in contents {
-        let mut next = current.clone();
-        next.push(content.clone());
-        if !current.is_empty() && estimate_import_request_bytes(&next)? > MAX_IMPORT_RPC_BODY_BYTES
-        {
-            chunks.push(current);
-            current = vec![content];
-            if estimate_import_request_bytes(&current)? > MAX_IMPORT_RPC_BODY_BYTES {
-                return Err("单条导入内容过大，请拆分后重试".to_string());
-            }
-            continue;
+        let size = serde_json::to_vec(&content)
+            .map_err(|err| format!("serialize import item failed: {err}"))?
+            .len();
+        if OVERHEAD + size > MAX_IMPORT_RPC_BODY_BYTES {
+            return Err("单条导入内容过大，请拆分后重试".to_string());
         }
-
-        current = next;
+        if !current.is_empty() && bytes + 1 + size > MAX_IMPORT_RPC_BODY_BYTES {
+            chunks.push(current);
+            current = Vec::new();
+            bytes = OVERHEAD;
+        }
+        bytes += size + usize::from(!current.is_empty());
+        current.push(content);
     }
-
     if !current.is_empty() {
         chunks.push(current);
     }
@@ -66,32 +61,39 @@ fn merge_import_result(
     target: &mut serde_json::Map<String, serde_json::Value>,
     source: serde_json::Map<String, serde_json::Value>,
     index_offset: usize,
+    seen: &mut HashMap<&'static str, HashSet<String>>,
 ) {
     for key in ["total", "created", "updated", "failed"] {
         let merged = number_field(target, key).saturating_add(number_field(&source, key));
         target.insert(key.to_string(), serde_json::json!(merged));
     }
 
-    let target_imported_ids = target
-        .entry("imported_account_ids".to_string())
-        .or_insert_with(|| serde_json::json!([]));
-    if let Some(target_imported_ids) = target_imported_ids.as_array_mut() {
-        let source_imported_ids = source
-            .get("imported_account_ids")
-            .or_else(|| source.get("importedAccountIds"))
-            .and_then(|value| value.as_array())
-            .cloned()
-            .unwrap_or_default();
-        for account_id in source_imported_ids {
-            let Some(account_id) = account_id.as_str().map(str::trim).filter(|id| !id.is_empty())
-            else {
-                continue;
-            };
-            if !target_imported_ids
-                .iter()
-                .any(|value| value.as_str() == Some(account_id))
-            {
-                target_imported_ids.push(serde_json::json!(account_id));
+    for (key, alias) in [
+        ("imported_account_ids", "importedAccountIds"),
+        ("usage_refresh_account_ids", "usageRefreshAccountIds"),
+        (
+            "queued_usage_refresh_account_ids",
+            "queuedUsageRefreshAccountIds",
+        ),
+    ] {
+        let Some(ids) = source
+            .get(key)
+            .or_else(|| source.get(alias))
+            .and_then(|v| v.as_array())
+        else {
+            continue;
+        };
+        let Some(merged) = target
+            .entry(key)
+            .or_insert_with(|| serde_json::json!([]))
+            .as_array_mut()
+        else {
+            continue;
+        };
+        let unique = seen.entry(key).or_default();
+        for id in ids.iter().filter_map(|v| v.as_str()).map(str::trim) {
+            if !id.is_empty() && unique.insert(id.to_owned()) {
+                merged.push(serde_json::json!(id));
             }
         }
     }
@@ -142,13 +144,14 @@ fn import_account_contents(
     merged.insert("errors".to_string(), serde_json::json!([]));
     merged.insert("imported_account_ids".to_string(), serde_json::json!([]));
 
+    let mut seen = HashMap::new();
     let mut processed_items = 0usize;
     for batch in batches {
         let params = serde_json::json!({ "contents": batch });
         let response = rpc_call("account/import", addr.clone(), Some(params))?;
         let result = import_result_object(response)?;
         let batch_total = number_field(&result, "total");
-        merge_import_result(&mut merged, result, processed_items);
+        merge_import_result(&mut merged, result, processed_items, &mut seen);
         processed_items = processed_items.saturating_add(batch_total);
     }
 
@@ -310,4 +313,51 @@ pub async fn service_account_export_by_account_files(
     })
     .await
     .map_err(|err| format!("service_account_export_by_account_files task failed: {err}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn split_import_counts_escaped_utf8_and_rejects_oversized_first_item() {
+        let special = "中文😀\n\"\\".to_string();
+        let fixed = serde_json::to_vec(&json!({"contents": [special, ""]}))
+            .unwrap()
+            .len();
+        let exact = "x".repeat(MAX_IMPORT_RPC_BODY_BYTES - fixed);
+        let batches = split_import_contents(vec![special, exact, "next".into()]).unwrap();
+        assert_eq!(batches.len(), 2);
+        assert_eq!(batches[0].len(), 2);
+        assert_eq!(
+            serde_json::to_vec(&json!({"contents": batches[0]}))
+                .unwrap()
+                .len(),
+            MAX_IMPORT_RPC_BODY_BYTES
+        );
+        assert!(split_import_contents(vec!["x".repeat(MAX_IMPORT_RPC_BODY_BYTES)]).is_err());
+    }
+
+    #[test]
+    fn merge_preserves_absent_and_empty_queues_and_deduplicates_across_batches() {
+        let mut target = serde_json::Map::new();
+        let mut seen = HashMap::new();
+        let mut merge = |target: &mut serde_json::Map<_, _>, source: serde_json::Value| {
+            merge_import_result(target, source.as_object().unwrap().clone(), 0, &mut seen);
+        };
+        merge(&mut target, json!({"importedAccountIds":["a"]}));
+        assert!(!target.contains_key("queued_usage_refresh_account_ids"));
+        merge(
+            &mut target,
+            json!({"usage_refresh_account_ids":["a"], "queued_usage_refresh_account_ids":[]}),
+        );
+        assert_eq!(target["queued_usage_refresh_account_ids"], json!([]));
+        merge(
+            &mut target,
+            json!({"usageRefreshAccountIds":["a","b"], "queuedUsageRefreshAccountIds":["b", "b"]}),
+        );
+        assert_eq!(target["usage_refresh_account_ids"], json!(["a", "b"]));
+        assert_eq!(target["queued_usage_refresh_account_ids"], json!(["b"]));
+    }
 }

@@ -67,6 +67,31 @@ async fn exercise(db: &DatabaseConnection) {
     )
     .await
     .unwrap();
+    let mut requested = vec![
+        second.id.clone(),
+        format!(" {} ", account.id),
+        account.id.clone(),
+    ];
+    requested.extend((0..505).map(|n| format!("{prefix}-absent-{n}")));
+    let plans = Accounts::list_account_token_plans_for_accounts(db, &requested)
+        .await
+        .unwrap();
+    assert_eq!(plans.len(), 2);
+    assert_eq!(plans[0].account_id, account.id);
+    assert_eq!(plans[0].id_token, token.id_token);
+    assert_eq!(plans[1].account_id, second.id);
+    assert_eq!(plans[1].access_token, token.access_token);
+    let tokens = Accounts::list_tokens_for_accounts(db, &requested)
+        .await
+        .unwrap();
+    assert_eq!(tokens.len(), 2);
+    assert_eq!(tokens[0].account_id, account.id);
+    assert_eq!(tokens[1].account_id, second.id);
+    assert_eq!(tokens[1].refresh_token, token.refresh_token);
+    assert!(Accounts::list_account_token_plans_for_accounts(db, &[])
+        .await
+        .unwrap()
+        .is_empty());
     Accounts::update_token_refresh_schedule(db, &account.id, Some(500), Some(400))
         .await
         .unwrap();

@@ -1574,3 +1574,24 @@ fn import_account_auth_json_handles_large_multi_batch_payload() {
 
     assert_eq!(storage.list_accounts().expect("list accounts").len(), 1000);
 }
+
+#[test]
+fn repeated_imports_report_unique_candidates_and_no_unqueued_work() {
+    let storage = Storage::open_in_memory().expect("open storage");
+    storage.init().expect("init storage");
+    let content = json!({
+        "type": "codex", "email": "duplicate@example.invalid", "id_token": TEST_ID_TOKEN_META,
+        "account_id": "repeat", "access_token": "fixture-access", "refresh_token": "fixture-refresh"
+    })
+    .to_string();
+    let result =
+        import_account_auth_json_with_storage(&storage, vec![content.clone(), content], false)
+            .expect("import duplicate");
+    assert_eq!((result.created, result.updated, result.failed), (1, 1, 0));
+    assert_eq!(result.imported_account_ids.len(), 1);
+    assert_eq!(
+        result.usage_refresh_account_ids,
+        result.imported_account_ids
+    );
+    assert!(result.queued_usage_refresh_account_ids.is_empty());
+}

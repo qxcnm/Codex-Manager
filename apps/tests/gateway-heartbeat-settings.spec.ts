@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const IMAGE_TOOL_MODEL_KEY = "CODEXMANAGER_CODEX_IMAGE_TOOL_MODEL";
 const COMPACT_PATH_KEY = "CODEXMANAGER_COMPACT_UPSTREAM_PATH";
+const SPLIT_STREAM_KEY = "CODEXMANAGER_REQUEST_GATE_SPLIT_STREAM";
 
 const SETTINGS_SNAPSHOT = {
   updateAutoCheck: true,
@@ -66,6 +67,16 @@ async function mockRuntimeAndRpc(
       ? {}
       : { [IMAGE_TOOL_MODEL_KEY]: imageToolModel }) as Record<string, string>,
     envOverrideCatalog: [
+      {
+        key: SPLIT_STREAM_KEY,
+        label: "请求闸门：流式与非流式分开排队",
+        defaultValue: "0",
+        scope: "service",
+        applyMode: "runtime",
+        riskLevel: "high",
+        effectScope: "request-semantic",
+        safetyNote: "设为 1 时，仅对无会话依赖的请求分流，可能增加上游并发。设为 0 时共用队列。",
+      },
       {
         key: IMAGE_TOOL_MODEL_KEY,
         label: "Codex 生图工具模型",
@@ -227,6 +238,43 @@ test("Free account model ceiling persists the selected model", async ({ page }) 
   await expect.poll(() => settingsPatches.length).toBe(1);
   expect(settingsPatches[0]?.freeAccountMaxModel).toBe("gpt-5");
   await expect(ceilingSelect).toContainText("gpt-5");
+});
+
+test("request gate split stream can be enabled and reset in environment settings", async ({
+  page,
+}) => {
+  const settingsPatches = await mockRuntimeAndRpc(page);
+  await page.goto("/settings/");
+  await page.getByRole("tab", { name: "环境", exact: true }).click();
+  await page.getByPlaceholder("搜索变量...").fill("REQUEST_GATE_SPLIT_STREAM");
+  await page.getByRole("button", { name: /流式与非流式分开排队/ }).click();
+  await expect(page.getByText(/无会话依赖/)).toBeVisible();
+
+  await expect(page.getByText(/只有一个候选账号/)).toBeVisible();
+  const toggle = page.getByRole("switch", { name: /流式与非流式分开排队/ });
+  const save = page.getByRole("button", { name: "保存修改", exact: true });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  expect(settingsPatches).toHaveLength(0);
+  await save.click();
+  await expect.poll(() => settingsPatches.length).toBe(1);
+  expect(settingsPatches[0]?.envOverrides).toEqual({ [SPLIT_STREAM_KEY]: "1" });
+  await expect(toggle).toBeChecked();
+
+  await toggle.click();
+  await save.click();
+  await expect.poll(() => settingsPatches.length).toBe(2);
+  expect(settingsPatches[1]?.envOverrides).toEqual({ [SPLIT_STREAM_KEY]: "0" });
+  await expect(toggle).not.toBeChecked();
+
+  await toggle.click();
+  await save.click();
+  await expect.poll(() => settingsPatches.length).toBe(3);
+  await page.getByRole("button", { name: "恢复默认", exact: true }).click();
+  await expect.poll(() => settingsPatches.length).toBe(4);
+  expect(settingsPatches[3]?.envOverrides).toEqual({ [SPLIT_STREAM_KEY]: "" });
+  await expect(toggle).not.toBeChecked();
 });
 
 test("image model choices preserve drafts and replace unsupported stored values only on save", async ({

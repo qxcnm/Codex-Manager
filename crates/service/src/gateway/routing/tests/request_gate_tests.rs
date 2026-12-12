@@ -1,29 +1,36 @@
 use super::*;
-use std::thread;
-use std::time::{Duration, Instant};
+use futures_util::FutureExt;
+use std::time::Duration;
 
 #[tokio::test(flavor = "current_thread")]
 async fn async_waiters_release_and_cancel_without_blocking_runtime() {
-    let lock = Arc::new(RequestGateLock::new());
-    let first = lock.try_acquire().unwrap().unwrap();
+    let lock = Arc::new(RequestGateLock::default());
+    let first = lock.acquire(RequestGateLane::Exclusive).await;
     let cancelled_lock = Arc::clone(&lock);
-    let cancelled = tokio::spawn(async move { cancelled_lock.acquire_async().await });
+    let cancelled =
+        tokio::spawn(async move { cancelled_lock.acquire(RequestGateLane::Exclusive).await });
     tokio::task::yield_now().await;
     cancelled.abort();
     assert!(matches!(cancelled.await, Err(error) if error.is_cancelled()));
     let waiting_lock = Arc::clone(&lock);
-    let waiting = tokio::spawn(async move { waiting_lock.acquire_async().await });
+    let waiting =
+        tokio::spawn(async move { waiting_lock.acquire(RequestGateLane::Exclusive).await });
     tokio::task::yield_now().await;
     assert!(!waiting.is_finished());
     drop(first);
     let next = tokio::time::timeout(Duration::from_secs(1), waiting)
         .await
         .expect("waiter woken")
-        .unwrap()
         .unwrap();
-    assert!(lock.try_acquire().unwrap().is_none());
+    assert!(lock
+        .acquire(RequestGateLane::Exclusive)
+        .now_or_never()
+        .is_none());
     drop(next);
-    assert!(lock.try_acquire().unwrap().is_some());
+    assert!(lock
+        .acquire(RequestGateLane::Exclusive)
+        .now_or_never()
+        .is_some());
 }
 
 /// 函数 `same_scope_reuses_same_lock_instance`
@@ -134,31 +141,63 @@ fn stale_shared_lock_entry_is_not_reclaimed() {
     assert!(Arc::ptr_eq(&first, &second));
 }
 
-#[test]
-fn acquire_waits_until_previous_guard_released() {
+#[tokio::test(flavor = "current_thread")]
+async fn acquire_waits_until_previous_guard_released() {
+    let lock = Arc::new(RequestGateLock::default());
+    let first = lock.acquire(RequestGateLane::Exclusive).await;
+    let mut second = Box::pin(lock.acquire(RequestGateLane::Exclusive));
+    assert!(second.as_mut().now_or_never().is_none());
+    drop(first);
+    // A new arrival must not overtake the queued waiter.
+    assert!(lock
+        .acquire(RequestGateLane::Exclusive)
+        .now_or_never()
+        .is_none());
+    assert!(second.now_or_never().is_some());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn split_lanes_serialize_each_mode_and_exclusive_blocks_both() {
+    use RequestGateLane::*;
+    let lock = Arc::new(RequestGateLock::default());
+    let stream = lock.acquire(Stream).await;
+    let json = lock
+        .acquire(NonStream)
+        .now_or_never()
+        .expect("separate lane");
+    for lane in [Stream, NonStream, Exclusive] {
+        assert!(lock.acquire(lane).now_or_never().is_none());
+    }
+    drop(stream);
+    let mut exclusive = Box::pin(lock.acquire(Exclusive));
+    assert!(exclusive.as_mut().now_or_never().is_none());
+    assert!(lock.acquire(Stream).now_or_never().is_none());
+    drop(json);
+    let held = exclusive.now_or_never().expect("both lanes released");
+    for lane in [Stream, NonStream] {
+        assert!(lock.acquire(lane).now_or_never().is_none());
+    }
+    drop(held);
+    assert!(lock.acquire(Exclusive).now_or_never().is_some());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn reload_does_not_replace_a_gate_held_by_deferred_delivery() {
     let _guard = crate::test_env_guard();
-    clear_request_gate_locks_for_tests();
-    let lock = request_gate_lock("gk_wait", "/v1/responses", Some("gpt-5.3-codex"));
-    let first_guard = lock
-        .try_acquire()
-        .expect("lock should not be poisoned")
-        .expect("first guard");
-    let waiter = lock.clone();
-
-    let handle = thread::spawn(move || {
-        let started_at = Instant::now();
-        let guard = waiter.acquire().expect("waiter acquires after release");
-        let waited = started_at.elapsed();
-        drop(guard);
-        waited
-    });
-
-    thread::sleep(Duration::from_millis(60));
-    drop(first_guard);
-
-    let waited = handle.join().expect("join waiter thread");
-    assert!(
-        waited >= Duration::from_millis(40),
-        "expected waiter to block, actual wait: {waited:?}"
-    );
+    let gate = || request_gate_lock("gk_reload", "/v1/responses", Some("model"));
+    let held = gate().acquire(RequestGateLane::NonStream).await;
+    clear_runtime_state();
+    assert!(gate()
+        .acquire(RequestGateLane::Exclusive)
+        .now_or_never()
+        .is_none());
+    assert!(gate()
+        .acquire(RequestGateLane::Stream)
+        .now_or_never()
+        .is_some());
+    drop(held);
+    assert!(gate()
+        .acquire(RequestGateLane::Exclusive)
+        .now_or_never()
+        .is_some());
 }

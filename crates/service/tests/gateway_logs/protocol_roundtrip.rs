@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 const TOOL_RESULT: &str = "{\"city\":\"上海\",\"temperature\":23}";
 const ANSWER: &str = "上海23°C，已完成。";
 
-fn completed(output: Value) -> String {
+pub(super) fn completed(output: Value) -> String {
     let event = json!({"type": "response.completed", "response": {
         "id": "resp_roundtrip", "object": "response", "model": UPSTREAM_MODEL, "created_at": 1720000000,
         "status": "completed", "output": output,
@@ -21,7 +21,7 @@ fn completed(output: Value) -> String {
     )
 }
 
-fn output_message(text: &str) -> Value {
+pub(super) fn output_message(text: &str) -> Value {
     json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]})
 }
 
@@ -66,7 +66,7 @@ fn first_request(path: &str, stream: bool) -> Value {
 
 // Normalize only the public wire contracts, then feed the received tool ID,
 // name and arguments into the next client turn. A 200 alone is never success.
-fn read_turn(path: &str, stream: bool, body: &str) -> (String, Vec<Value>) {
+pub(super) fn read_turn(path: &str, stream: bool, body: &str) -> (String, Vec<Value>) {
     let mut text = String::new();
     let mut calls = Vec::new();
     let mut usage = Value::Null;

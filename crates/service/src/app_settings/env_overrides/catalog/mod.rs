@@ -5,6 +5,8 @@ use serde_json::Value;
 pub(crate) use items::ENV_OVERRIDE_CATALOG;
 use items::{APP_SETTINGS_ENV_RESERVED_KEYS, APP_SETTINGS_ENV_UNSUPPORTED_KEYS};
 
+pub(super) const ENV_REQUEST_GATE_SPLIT_STREAM: &str = "CODEXMANAGER_REQUEST_GATE_SPLIT_STREAM";
+
 const ENV_OVERRIDE_RISK_LOW: &str = "low";
 const ENV_OVERRIDE_RISK_MEDIUM: &str = "medium";
 const ENV_OVERRIDE_RISK_HIGH: &str = "high";
@@ -174,6 +176,7 @@ fn env_override_effect_scope(key: &str) -> &'static str {
         | "CODEXMANAGER_PROMPT_CACHE_CLEANUP_INTERVAL_SECS"
         | "CODEXMANAGER_PROMPT_CACHE_TTL_SECS"
         | "CODEXMANAGER_PROXY_LIST"
+        | ENV_REQUEST_GATE_SPLIT_STREAM
         | "CODEXMANAGER_REQUEST_GATE_WAIT_TIMEOUT_MS"
         | "CODEXMANAGER_ROUTE_HEALTH_P2C_BALANCED_WINDOW"
         | "CODEXMANAGER_ROUTE_HEALTH_P2C_ENABLED"
@@ -204,6 +207,9 @@ fn env_override_risk_level(key: &str) -> &'static str {
 }
 
 fn env_override_safety_note(key: &str) -> &'static str {
+    if key == ENV_REQUEST_GATE_SPLIT_STREAM {
+        return "设为 1 时，仅对无会话依赖的请求分流，可能增加上游并发。设为 0 时共用队列。";
+    }
     match env_override_effect_scope(key) {
         ENV_OVERRIDE_EFFECT_SCOPE_REQUEST_SEMANTIC => {
             "会影响请求语义、上游目标、请求体限制或路由行为；只建议排障时临时修改。"

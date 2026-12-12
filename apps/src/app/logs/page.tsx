@@ -34,7 +34,8 @@ import { RequestLogsTabContent } from "./page-sections";
 import { RequestDetailModal } from "./request-detail-modal";
 import { RequestPayloadDropNotice } from "./payload-drop-notice";
 import {
-  buildFixedTimePreset,
+  rollingLogRange,
+  toDateTimeLocalValue,
   LogsPageSkeleton,
   type StatusFilter,
   type TimeRangePreset,
@@ -42,6 +43,10 @@ import {
 } from "./page-helpers";
 import { buildSummaryPlaceholder } from "./page-cells";
 import { AccountListResult, ApiKey, RequestLog, RequestLogListWithSummaryResult, StartupSnapshot } from "@/types";
+
+type LogPageResult = RequestLogListWithSummaryResult & {
+  rollingRange?: ReturnType<typeof rollingLogRange>;
+};
 
 const LOG_SEARCH_DEBOUNCE_MS = 300;
 const LOG_REFRESH_ACTIVE_MS = 5_000;
@@ -87,12 +92,15 @@ function LogsPageContent() {
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [detailLog, setDetailLog] = useState<RequestLog | null>(null);
   const pageSizeNumber = Number(pageSize) || 10;
-  const startTs = useMemo(
-    () => fromDateTimeLocalValue(startTimeInput),
-    [startTimeInput],
-  );
-  const endTs = useMemo(() => fromDateTimeLocalValue(endTimeInput), [endTimeInput]);
-  const hasActiveTimeRange = startTs != null || endTs != null;
+  const [pinnedRange, setPinnedRange] = useState<ReturnType<typeof rollingLogRange>>(null);
+  const isRolling = timePreset === "30m" || timePreset === "2h" || timePreset === "24h";
+  const frozenRange = isRolling && page > 1 ? pinnedRange : null;
+  const startTs = timePreset === "today" ? localDayRange.dayStartTs
+    : timePreset === "custom" ? fromDateTimeLocalValue(startTimeInput) : null;
+  const endTs = timePreset === "today" ? localDayRange.dayEndTs
+    : timePreset === "custom" ? fromDateTimeLocalValue(endTimeInput) : null;
+  const hasActiveTimeRange = isRolling || startTs != null || endTs != null;
+  const pauseRefresh = page > 1 || detailLog !== null;
   const hasActiveLogFilter =
     Boolean(search.trim()) || filter !== "all" || hasActiveTimeRange;
   const startupSnapshot = queryClient.getQueryData<StartupSnapshot>(
@@ -151,7 +159,9 @@ function LogsPageContent() {
     retry: 1,
   });
 
-  const { data: logsResult, isLoading, isError: isLogsError } = useQuery({
+  const {
+    data: logsResult, isLoading, isError: isLogsError, isFetching, isPlaceholderData, refetch,
+  } = useQuery<LogPageResult>({
     queryKey: [
       "logs",
       "list-with-summary",
@@ -162,23 +172,32 @@ function LogsPageContent() {
       endTs,
       page,
       pageSizeNumber,
+      timePreset,
+      frozenRange,
     ],
-    queryFn: ({ signal }) =>
-      serviceClient.listRequestLogsWithSummary(
+    queryFn: async ({ signal }) => {
+      // Resolve on fetch, not on render. A stable key keeps one cache entry per filter.
+      const rollingRange = frozenRange ?? rollingLogRange(timePreset);
+      const result = await serviceClient.listRequestLogsWithSummary(
         {
           query: search,
           statusFilter: filter,
-          startTs,
-          endTs,
+          ...(rollingRange ?? { startTs, endTs }),
           page,
           pageSize: pageSizeNumber,
         },
         { signal },
         serviceAddr,
-      ),
+      );
+      return { ...result, rollingRange };
+    },
     enabled: areLogQueriesEnabled && isPageActive,
+    // Returning from a pinned page must advance a relative window even within the default 60s cache lifetime.
+    staleTime: isRolling && page === 1 ? 0 : 60_000,
+    refetchOnWindowFocus: !pauseRefresh,
+    refetchOnReconnect: !pauseRefresh,
     refetchInterval: (query) => {
-      if (!areLogQueriesEnabled || !isPageActive) {
+      if (!areLogQueriesEnabled || !isPageActive || pauseRefresh) {
         return false;
       }
       if (typeof document !== "undefined" && document.visibilityState !== "visible") {
@@ -195,7 +214,7 @@ function LogsPageContent() {
     placeholderData: (
       previousData,
       previousQuery,
-    ): RequestLogListWithSummaryResult | undefined => {
+    ): LogPageResult | undefined => {
       if (previousQuery?.queryKey[2] === serviceAddr && previousData) {
         return previousData;
       }
@@ -323,14 +342,15 @@ function LogsPageContent() {
     if (typeof window === "undefined") {
       return;
     }
+    if (searchInput === search) return;
     const timeoutId = window.setTimeout(() => {
-      setSearch((current) => (current === searchInput ? current : searchInput));
+      setSearch(searchInput);
       setPage(1);
     }, LOG_SEARCH_DEBOUNCE_MS);
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [searchInput]);
+  }, [searchInput, search]);
 
   useEffect(() => {
     if (isPageActive) {
@@ -347,27 +367,14 @@ function LogsPageContent() {
     };
   }, [isPageActive]);
 
-  useEffect(() => {
-    if (timePreset !== "today") {
-      return;
-    }
-    const frameId = window.requestAnimationFrame(() => {
-      const todayRange = buildFixedTimePreset(
-        "today",
-        localDayRange.dayStartTs,
-        localDayRange.dayEndTs,
-      );
-      setStartTimeInput((current) =>
-        current === todayRange.startInput ? current : todayRange.startInput,
-      );
-      setEndTimeInput((current) =>
-        current === todayRange.endInput ? current : todayRange.endInput,
-      );
-    });
-    return () => {
-      window.cancelAnimationFrame(frameId);
-    };
-  }, [localDayRange.dayEndTs, localDayRange.dayStartTs, timePreset]);
+  const visibleRange = isRolling && !isPlaceholderData ? logsResult?.rollingRange : frozenRange;
+  const visibleStart = timePreset === "custom" ? startTimeInput : toDateTimeLocalValue(visibleRange?.startTs ?? startTs);
+  const visibleEnd = timePreset === "custom" ? endTimeInput : toDateTimeLocalValue(visibleRange?.endTs ?? endTs);
+  const goToPage = (next: number) => {
+    if (isPlaceholderData || next === page) return;
+    if (page === 1) setPinnedRange(logsResult?.rollingRange ?? null);
+    setPage(next);
+  };
 
   const currentFilterLabel =
     filter === "all"
@@ -389,34 +396,22 @@ function LogsPageContent() {
             : hasActiveTimeRange
               ? t("自定义时间")
               : t("全部时间");
-  const compactMetaText = `${summary.filteredCount}/${summary.totalCount} ${t("条")} · ${currentFilterLabel} · ${currentTimeRangeLabel} · ${
-    serviceStatus.connected
-      ? currentRefreshIntervalMs === LOG_REFRESH_ACTIVE_MS
-        ? t("5 秒刷新")
-        : currentRefreshIntervalMs === LOG_REFRESH_FILTERED_MS
-          ? t("10 秒刷新")
-          : t("15 秒刷新")
-      : t("服务未连接")
-  }`;
+  const refreshLabel = !serviceStatus.connected ? t("服务未连接")
+    : isFetching ? t("正在刷新...")
+    : isLogsError ? t("查询失败")
+    : pauseRefresh ? t("自动刷新已暂停")
+    : currentRefreshIntervalMs === LOG_REFRESH_ACTIVE_MS ? t("5 秒刷新")
+    : currentRefreshIntervalMs === LOG_REFRESH_FILTERED_MS ? t("10 秒刷新")
+    : t("15 秒刷新");
+  const showSummary = Boolean(logsResult) && !isPlaceholderData && serviceStatus.connected;
+  const compactMetaText = [
+    showSummary && `${summary.filteredCount}/${summary.totalCount} ${t("条")}`,
+    currentFilterLabel, currentTimeRangeLabel, refreshLabel,
+  ].filter(Boolean).join(" · ");
 
   const applyTimePreset = (preset: TimeRangePreset) => {
     setTimePreset(preset);
     setPage(1);
-    if (preset === "all") {
-      setStartTimeInput("");
-      setEndTimeInput("");
-      return;
-    }
-    if (preset === "custom") {
-      return;
-    }
-    const nextRange = buildFixedTimePreset(
-      preset,
-      localDayRange.dayStartTs,
-      localDayRange.dayEndTs,
-    );
-    setStartTimeInput(nextRange.startInput);
-    setEndTimeInput(nextRange.endInput);
   };
 
   return (
@@ -435,8 +430,8 @@ function LogsPageContent() {
         search={searchInput}
         filter={filter}
         timePreset={timePreset}
-        startTimeInput={startTimeInput}
-        endTimeInput={endTimeInput}
+        startTimeInput={visibleStart}
+        endTimeInput={visibleEnd}
         compactMetaText={compactMetaText}
         hasActiveTimeRange={hasActiveTimeRange}
         pageSize={pageSize}
@@ -444,6 +439,10 @@ function LogsPageContent() {
         summary={summary}
         logs={logs}
         isLogsLoading={isLogsLoading}
+        isFetching={isFetching}
+        isLogsError={isLogsError && serviceStatus.connected}
+        showSummary={showSummary}
+        hasActiveLogFilter={hasActiveLogFilter}
         currentPage={currentPage}
         totalPages={totalPages}
         accountNameMap={accountNameMap}
@@ -458,21 +457,19 @@ function LogsPageContent() {
           setFilter(value);
           setPage(1);
         }}
-        onRefresh={() => {
-          void queryClient.invalidateQueries({
-            queryKey: ["logs", "list-with-summary", serviceAddr],
-          });
-        }}
+        onRefresh={() => void refetch()}
         onOpenClearConfirm={() => setClearConfirmOpen(true)}
         onOpenDetail={setDetailLog}
         onApplyTimePreset={applyTimePreset}
         onStartTimeChange={(value) => {
           setTimePreset("custom");
           setStartTimeInput(value);
+          setEndTimeInput(visibleEnd);
           setPage(1);
         }}
         onEndTimeChange={(value) => {
           setTimePreset("custom");
+          setStartTimeInput(visibleStart);
           setEndTimeInput(value);
           setPage(1);
         }}
@@ -482,9 +479,9 @@ function LogsPageContent() {
           setPage(1);
         }}
         onFirstPage={() => setPage(1)}
-        onPreviousPage={() => setPage(Math.max(1, currentPage - 1))}
-        onNextPage={() => setPage(Math.min(totalPages, currentPage + 1))}
-        onJumpPage={setPage}
+        onPreviousPage={() => goToPage(Math.max(1, currentPage - 1))}
+        onNextPage={() => goToPage(Math.min(totalPages, currentPage + 1))}
+        onJumpPage={goToPage}
       />
       {isAdminMode ? (
         <ConfirmDialog

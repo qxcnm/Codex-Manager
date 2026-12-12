@@ -289,11 +289,18 @@ pub(crate) const ENV_OVERRIDE_CATALOG: &[EnvOverrideCatalogItem] = &[
         "http://localhost:1455/auth/callback",
     ),
     EnvOverrideCatalogItem::new(
+        super::ENV_REQUEST_GATE_SPLIT_STREAM,
+        "请求闸门：流式与非流式分开排队",
+        ENV_OVERRIDE_SCOPE_SERVICE,
+        ENV_OVERRIDE_APPLY_MODE_RUNTIME,
+        "0",
+    ),
+    EnvOverrideCatalogItem::new(
         "CODEXMANAGER_REQUEST_GATE_WAIT_TIMEOUT_MS",
         "请求闸门等待超时（毫秒）",
         ENV_OVERRIDE_SCOPE_SERVICE,
         ENV_OVERRIDE_APPLY_MODE_RUNTIME,
-        "5000",
+        "0",
     ),
     EnvOverrideCatalogItem::new(
         "CODEXMANAGER_ROUTE_HEALTH_P2C_BALANCED_WINDOW",

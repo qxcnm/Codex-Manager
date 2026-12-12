@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { accountImportNotice } from "@/lib/api/account-maintenance";
 import { accountClient } from "@/lib/api/account-client";
 import { AccountLoginProxySelect } from "@/components/accounts/account-login-proxy-select";
 import { PROXY_PROFILES_QUERY_KEY } from "@/lib/api/proxy-profiles";
@@ -806,13 +807,9 @@ export function AddAccountModal({ open, onOpenChange }: AddAccountModalProps) {
     try {
       const contents = buildBulkImportContents(bulkContent);
       const result = await accountClient.import(contents);
-      const total = Number(result?.total || 0);
-      const created = Number(result?.created || 0);
-      const updated = Number(result?.updated || 0);
-      const failed = Number(result?.failed || 0);
-      toast.success(
-        `${t("导入完成")}：${t("共")}${total}，${t("新增")}${created}，${t("更新")}${updated}，${t("失败")}${failed}`,
-      );
+      const { level, message } = accountImportNotice(result, t);
+      toast[level](message);
+      if (level === "error") return;
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: buildAccountListQueryKey(serviceStatus.addr),

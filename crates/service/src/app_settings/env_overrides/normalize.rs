@@ -91,7 +91,17 @@ pub(super) fn normalize_env_overrides_patch(
         if raw_value.contains('\0') {
             return Err(format!("{key} environment variable value contains NUL"));
         }
-        normalized.insert(key, normalize_env_override_patch_value(Some(&raw_value)));
+        let value = if key == super::catalog::ENV_REQUEST_GATE_SPLIT_STREAM {
+            match raw_value.trim().to_ascii_lowercase().as_str() {
+                "" => None,
+                "1" | "true" | "yes" | "on" => Some("1".to_string()),
+                "0" | "false" | "no" | "off" => Some("0".to_string()),
+                _ => return Err(format!("{key} must be a boolean (1 or 0)")),
+            }
+        } else {
+            normalize_env_override_patch_value(Some(&raw_value))
+        };
+        normalized.insert(key, value);
     }
     Ok(normalized)
 }

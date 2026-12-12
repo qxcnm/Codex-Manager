@@ -844,12 +844,9 @@ function AdminDashboard() {
   const [adminUsageRangeStartInput, setAdminUsageRangeStartInput] = useState("");
   const [adminUsageRangeEndInput, setAdminUsageRangeEndInput] = useState("");
   const [adminUsageRangeParams, setAdminUsageRangeParams] =
-    useState<AdminUsageRangeValue>({
-      startTs: null,
-      endTs: null,
-      startInput: "",
-      endInput: "",
-    });
+    useState<AdminUsageRangeValue>(() =>
+      buildAdminUsagePresetRange("7d", localDayRange.dayStartTs, localDayRange.dayEndTs),
+    );
   const [adminUsageGranularity, setAdminUsageGranularity] =
     useState<AdminUsageGranularity>("hour");
 

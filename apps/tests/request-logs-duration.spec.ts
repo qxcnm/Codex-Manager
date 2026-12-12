@@ -88,7 +88,10 @@ async function mockLogs(
 ) {
   const log = { ...REQUEST_LOG, ...options.log };
   const role = options.role || "admin";
-  const state = { requestedPages: [] as number[], detailTraces: [] as string[], methods: [] as string[] };
+  const state = {
+    requestedPages: [] as number[], detailTraces: [] as string[], methods: [] as string[],
+    ranges: [] as { startTs: number; endTs: number }[], fail: false, empty: false,
+  };
   await page.route("**/*", (route) => ["localhost", "127.0.0.1", "::1"].includes(new URL(route.request().url()).hostname)
     ? route.continue() : route.abort());
   await page.route("**/api/runtime*", (route) => route.fulfill({ json: {
@@ -122,6 +125,14 @@ async function mockLogs(
     if (method === "requestlog/list" || method === "requestlog/list_with_summary") {
       const requestedPage = Number(params.page) || 1;
       state.requestedPages.push(requestedPage);
+      state.ranges.push({ startTs: params.startTs, endTs: params.endTs });
+      if (state.fail) return route.fulfill({ json: {
+        jsonrpc: "2.0", id, error: { code: -32603, message: "fixture-private-error" },
+      } });
+      if (state.empty) return ok({
+        items: [], total: 0, page: requestedPage, pageSize: 10,
+        summary: { totalCount: 30, filteredCount: 0 },
+      });
       return ok({
         items: [log], total: 30, page: requestedPage, pageSize: 10,
         summary: {
@@ -261,4 +272,67 @@ test("long request metadata fits narrow dark viewports and members cannot clear 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await entry.locator("summary").click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test("relative log ranges move on refresh, freeze on later pages and preserve custom dates", async ({ page }) => {
+  const state = await mockLogs(page);
+  await page.clock.install();
+  await page.goto("/logs/");
+  await expect(page.getByTestId("request-log-entry-trace-duration-1")).toBeVisible();
+  await page.getByRole("button", { name: "展开筛选" }).click();
+  await page.getByRole("button", { name: "最近30分钟" }).click();
+  await expect.poll(() => state.ranges.at(-1)?.endTs).toBeGreaterThan(0);
+  const first = state.ranges.at(-1)!;
+  expect(first.endTs - first.startTs).toBe(1800);
+  const refresh = page.getByRole("button", { name: "刷新", exact: true });
+  await expect(refresh).toBeEnabled();
+  await page.clock.fastForward(11_000);
+  await expect.poll(() => state.ranges.at(-1)?.endTs).toBeGreaterThan(first.endTs);
+  await expect(refresh).toBeEnabled();
+  const latest = state.ranges.at(-1)!;
+  await page.getByRole("button", { name: "下一页" }).click();
+  await expect(page.getByText("第 2 / 3 页")).toBeVisible();
+  await expect(page.getByText(/自动刷新已暂停/)).toBeVisible();
+  const count = state.ranges.length;
+  await page.clock.fastForward(22_000);
+  expect(state.ranges).toHaveLength(count);
+  await refresh.click();
+  await expect.poll(() => state.ranges.length).toBe(count + 1);
+  expect(state.ranges.at(-1)).toEqual(latest);
+  await page.getByRole("button", { name: "首页", exact: true }).click();
+  await expect.poll(() => state.ranges.at(-1)?.endTs).toBeGreaterThan(latest.endTs);
+  await expect(refresh).toBeEnabled();
+  const end = await page.getByLabel("结束时间").inputValue();
+  await page.getByLabel("开始时间").fill("2020-01-01T10:00");
+  await expect.poll(() => state.ranges.at(-1)?.startTs).toBeLessThan(first.startTs);
+  await expect(page.getByLabel("结束时间")).toHaveValue(end);
+  const fixed = state.ranges.at(-1);
+  await page.clock.fastForward(22_000);
+  await refresh.click();
+  await expect(refresh).toBeEnabled();
+  expect(state.ranges.at(-1)).toEqual(fixed);
+});
+
+test("log query failures keep filters, distinguish stale data and retry without leaking errors", async ({ page }) => {
+  const state = await mockLogs(page);
+  state.fail = true;
+  await page.goto("/logs/?query=fixture");
+  await expect(page.getByText("请求日志查询失败，筛选条件已保留。")).toBeVisible();
+  await expect(page.getByText(/暂无请求日志|0 条匹配日志|fixture-private-error/)).toHaveCount(0);
+  const retry = page.getByRole("button", { name: "重试", exact: true });
+  state.fail = false;
+  await retry.click();
+  const entry = page.getByTestId("request-log-entry-trace-duration-1");
+  await expect(entry).toBeVisible();
+  await expect(page.getByPlaceholder("搜索路径、账号或密钥 ID...")).toHaveValue("fixture");
+  state.fail = true;
+  await page.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(page.getByText("刷新失败，当前显示上次查询结果。")).toBeVisible();
+  await expect(entry).toBeVisible();
+  state.fail = false;
+  state.empty = true;
+  await retry.click();
+  await expect(page.getByText("没有符合当前筛选条件的请求日志。")).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
 });

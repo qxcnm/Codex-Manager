@@ -808,6 +808,7 @@ pub(in super::super) async fn proxy_validated_request(
         passthrough_body,
         body,
         is_stream,
+        has_client_thread_anchor,
         has_prompt_cache_key,
         request_shape,
         protocol_type,
@@ -932,6 +933,7 @@ pub(in super::super) async fn proxy_validated_request(
                 passthrough_body,
                 body,
                 is_stream,
+                has_client_thread_anchor,
                 has_prompt_cache_key,
                 request_shape,
                 protocol_type,
@@ -1244,6 +1246,8 @@ pub(in super::super) async fn proxy_validated_request(
         key_id.as_str(),
         path.as_str(),
         model_for_log.as_deref(),
+        client_is_stream,
+        has_client_thread_anchor || (setup.candidate_count == 1 && setup.account_max_inflight == 1),
         request_deadline,
     )
     .await;

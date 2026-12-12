@@ -58,6 +58,7 @@ export interface AccountImportResult {
   contents?: string[];
   importedAccountIds?: string[];
   usageRefreshAccountIds?: string[];
+  queuedUsageRefreshAccountIds?: string[];
 }
 
 export interface AccountExportResult {
@@ -100,10 +101,12 @@ export interface AccountTestStartResult {
 
 export function readAccountImportResult(payload: unknown): AccountImportResult {
   const source = asRecord(payload);
-  const hasUsageRefreshAccountIds =
-    source != null &&
-    (Object.hasOwn(source, "usageRefreshAccountIds") ||
-      Object.hasOwn(source, "usage_refresh_account_ids"));
+  const optionalIds = (key: string, alias: string) => {
+    if (!source || (!Array.isArray(source[key]) && !Array.isArray(source[alias]))) {
+      return undefined;
+    }
+    return [...new Set([...readStringArrayField(source, key), ...readStringArrayField(source, alias)])];
+  };
   const errors = Array.isArray(source?.errors)
     ? source.errors
         .map((item) => {
@@ -132,11 +135,10 @@ export function readAccountImportResult(payload: unknown): AccountImportResult {
     importedAccountIds: readStringArrayField(payload, "importedAccountIds").concat(
       readStringArrayField(payload, "imported_account_ids")
     ),
-    usageRefreshAccountIds: hasUsageRefreshAccountIds
-      ? readStringArrayField(payload, "usageRefreshAccountIds").concat(
-          readStringArrayField(payload, "usage_refresh_account_ids")
-        )
-      : undefined,
+    usageRefreshAccountIds: optionalIds("usageRefreshAccountIds", "usage_refresh_account_ids"),
+    queuedUsageRefreshAccountIds: optionalIds(
+      "queuedUsageRefreshAccountIds", "queued_usage_refresh_account_ids",
+    ),
   };
 }
 
@@ -205,4 +207,92 @@ export function readAccountTestStartResult(payload: unknown): AccountTestStartRe
 
 export function readApiKeySecret(payload: unknown): string {
   return readStringField(payload, "key");
+}
+
+const MAX_IMPORT_RPC_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_IMPORT_ERROR_ITEMS = 50;
+
+export function splitImportContents(contents: string[], limit = MAX_IMPORT_RPC_BODY_BYTES): string[][] {
+  const encoder = new TextEncoder();
+  const overhead = encoder.encode(JSON.stringify({ contents: [] })).length;
+  const batches: string[][] = [];
+  let current: string[] = [];
+  let bytes = overhead;
+  for (const content of contents) {
+    // Include JSON escaping, UTF-8 and separators without copying the previous items.
+    const size = encoder.encode(JSON.stringify(content)).length;
+    if (overhead + size > limit) {
+      throw new Error("单条导入内容过大，请拆分后重试");
+    }
+    if (current.length && bytes + 1 + size > limit) {
+      batches.push(current);
+      current = [];
+      bytes = overhead;
+    }
+    bytes += size + (current.length ? 1 : 0);
+    current.push(content);
+  }
+  if (current.length) batches.push(current);
+  return batches;
+}
+
+export function mergeAccountImportResults(results: AccountImportResult[]): AccountImportResult {
+  const errors: AccountImportError[] = [];
+  const imported = new Set<string>();
+  const candidates = new Set<string>();
+  const queued = new Set<string>();
+  let total = 0, created = 0, updated = 0, failed = 0;
+  for (const result of results) {
+    for (const error of result.errors ?? []) {
+      if (errors.length >= MAX_IMPORT_ERROR_ITEMS) break;
+      errors.push({ ...error, index: total + error.index });
+    }
+    total += result.total ?? 0;
+    created += result.created ?? 0;
+    updated += result.updated ?? 0;
+    failed += result.failed ?? 0;
+    for (const id of result.importedAccountIds ?? []) imported.add(id);
+    for (const id of result.usageRefreshAccountIds ?? []) candidates.add(id);
+    for (const id of result.queuedUsageRefreshAccountIds ?? []) queued.add(id);
+  }
+  return {
+    total, created, updated, failed, errors,
+    importedAccountIds: [...imported],
+    usageRefreshAccountIds: results.some((r) => r.usageRefreshAccountIds !== undefined)
+      ? [...candidates] : undefined,
+    queuedUsageRefreshAccountIds: results.some((r) => r.queuedUsageRefreshAccountIds !== undefined)
+      ? [...queued] : undefined,
+  };
+}
+
+export function accountImportNotice(
+  result: AccountImportResult,
+  t: (message: string, values?: Record<string, string | number>) => string,
+) {
+  const { total = 0, created = 0, updated = 0, failed = 0 } = result;
+  const summary = t("导入完成：共{total}，新增{created}，更新{updated}，失败{failed}", {
+    total, created, updated, failed,
+  });
+  const queued = result.queuedUsageRefreshAccountIds?.length;
+  const candidates = result.usageRefreshAccountIds?.length ?? 0;
+  const partialQueue = queued !== undefined && queued > 0 && queued < candidates;
+  const detail = partialQueue
+    ? t("已加入用量刷新队列：{count}/{total}，其余可手动刷新", { count: queued, total: candidates })
+    : queued
+      ? t("已加入用量刷新队列：{count}", { count: queued })
+      : queued === 0 && candidates > 0
+        ? t("未新增自动刷新任务，可手动刷新用量")
+        : "";
+  // Never echo a raw parsing or database error: it may include imported credentials.
+  const first = result.errors?.[0];
+  let failure = "";
+  if (failed && first && first.index > 0) {
+    const reason = first.message.startsWith("invalid JSON") ? t("JSON 格式错误")
+      : first.message.startsWith("missing field:") ? t("缺少必要的凭据字段")
+      : first.message.startsWith("unable to resolve account id") ? t("无法识别账号 ID")
+      : t("导入失败");
+    failure = t("第 {index} 条：{reason}", { index: first.index, reason });
+  }
+  const level = failed && !created && !updated ? "error" : failed || partialQueue ? "warning" : "success";
+  return { level, message: [summary, failure, detail].filter(Boolean).join(" · ") } as const;
 }

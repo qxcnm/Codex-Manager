@@ -53,7 +53,7 @@ function summaryFixture(scenario: Scenario, start: number, end: number, bucket: 
 }
 
 async function mockUsageRuntime(page: Page, theme: string, scenario: Scenario) {
-  const queries: { includeSeries: boolean; bucket: number; points: number }[] = [];
+  const queries: { startTs: number; endTs: number; includeSeries: boolean; bucket: number; points: number }[] = [];
   await page.clock.setFixedTime(fixtureTime);
   // Only local assets and these fixtures are allowed; no live service data enters screenshots.
   await page.route("**/*", (route) => ["localhost", "127.0.0.1", "::1"].includes(new URL(route.request().url()).hostname)
@@ -70,7 +70,10 @@ async function mockUsageRuntime(page: Page, theme: string, scenario: Scenario) {
     if (method === "dashboard/adminUsageSummary") {
       const summary = summaryFixture(scenario, Number(params.startTs) || fixtureEnd - 7 * 86400,
         Number(params.endTs) || fixtureEnd, Number(params.seriesBucketSeconds) || 3600);
-      queries.push({ includeSeries: params.includeSeries, bucket: summary.seriesBucketSeconds, points: summary.seriesUsage.length });
+      queries.push({
+        startTs: params.startTs, endTs: params.endTs, includeSeries: params.includeSeries,
+        bucket: summary.seriesBucketSeconds, points: summary.seriesUsage.length,
+      });
       result = summary;
     } else {
       const results: Record<string, unknown> = {
@@ -170,7 +173,9 @@ for (const theme of ["grape", "dark-one"]) {
     const card = await openUsage(page, theme);
     const empty = card.locator('[data-slot="usage-chart-empty"]');
     await expect(empty.getByText("所选区间暂无请求", { exact: true })).toBeVisible();
-    expect(queries.some((query) => query.includeSeries && query.bucket === 3600 && query.points === 168)).toBe(true);
+    expect(queries).toEqual([{
+      startTs: fixtureEnd - 7 * 86400, endTs: fixtureEnd, includeSeries: true, bucket: 3600, points: 168,
+    }]);
     await expect(card.locator(".recharts-cartesian-axis, .recharts-brush, [data-slot=chart]")).toHaveCount(0);
     expect(await empty.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(224);
     expect(await card.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(480);

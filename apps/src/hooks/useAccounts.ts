@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { accountImportNotice } from "@/lib/api/account-maintenance";
 import { accountClient, type AccountUsageRefreshResult } from "@/lib/api/account-client";
 import {
   buildAccountListQueryKey,
+  buildAccountLookupQueryKey,
   buildAccountUsageListQueryKey,
 } from "@/lib/api/account-query-keys";
 import { CODEX_PROFILE_CANDIDATES_QUERY_KEY } from "@/lib/api/codex-profile-client";
@@ -24,10 +26,8 @@ import { useLocalDayRange } from "@/hooks/useLocalDayRange";
 import { useRuntimeCapabilities } from "@/hooks/useRuntimeCapabilities";
 import { useI18n } from "@/lib/i18n/provider";
 import { useAppStore } from "@/lib/store/useAppStore";
-import { Account, AccountListResult, AccountUsage, StartupSnapshot } from "@/types";
+import { Account, AccountListResult, AccountUsage } from "@/types";
 
-type ImportByDirectoryResult = Awaited<ReturnType<typeof accountClient.importByDirectory>>;
-type ImportByFileResult = Awaited<ReturnType<typeof accountClient.importByFile>>;
 type AccountExportPayload = Parameters<typeof accountClient.export>[0];
 type ExportResult = Awaited<ReturnType<typeof accountClient.export>>;
 type WarmupPayload = Parameters<typeof accountClient.warmup>[0];
@@ -78,32 +78,6 @@ function isAccountRefreshBlocked(status: string | null | undefined): boolean {
 }
 
 /**
- * 函数 `buildImportSummaryMessage`
- *
- * 作者: gaohongshun
- *
- * 时间: 2026-04-02
- *
- * # 参数
- * - result: 参数 result
- *
- * # 返回
- * 返回函数执行结果
- */
-function buildImportSummaryMessage(result: ImportByDirectoryResult, t: (message: string, values?: Record<string, string | number>) => string): string {
-  const total = Number(result?.total || 0);
-  const created = Number(result?.created || 0);
-  const updated = Number(result?.updated || 0);
-  const failed = Number(result?.failed || 0);
-  return t("导入完成：共{total}，新增{created}，更新{updated}，失败{failed}", {
-    total,
-    created,
-    updated,
-    failed,
-  });
-}
-
-/**
  * 函数 `formatUsageRefreshErrorMessage`
  *
  * 作者: gaohongshun
@@ -149,45 +123,6 @@ function getUsageListRefreshIntervalMs(
     return false;
   }
   return Math.min(5_000, intervalMs);
-}
-
-const IMPORTED_USAGE_REFRESH_INTERVAL_MS = 5_000;
-const IMPORTED_USAGE_REFRESH_BATCH_SIZE = 4;
-
-function normalizeImportedAccountIds(ids: string[] | undefined): string[] {
-  const normalized = new Set<string>();
-  for (const id of ids || []) {
-    const value = String(id || "").trim();
-    if (value) {
-      normalized.add(value);
-    }
-  }
-  return Array.from(normalized);
-}
-
-function hasCapturedUsage(usage: AccountUsage): boolean {
-  return typeof usage.capturedAt === "number" && usage.capturedAt > 0;
-}
-function buildUsageListFingerprint(usages: AccountUsage[]): string {
-  if (usages.length === 0) {
-    return "";
-  }
-
-  return usages
-    .map((usage) =>
-      [
-        usage.accountId,
-        usage.capturedAt ?? "",
-        usage.usedPercent ?? "",
-        usage.secondaryUsedPercent ?? "",
-        usage.resetsAt ?? "",
-        usage.secondaryResetsAt ?? "",
-        usage.availabilityStatus ?? "",
-        usage.creditsJson ?? "",
-      ].join(":"),
-    )
-    .sort()
-    .join("|");
 }
 
 function buildAccountListResultFromSnapshot(accounts: Account[]): AccountListResult | undefined {
@@ -239,16 +174,11 @@ export function useAccounts() {
     () => buildAccountUsageListQueryKey(serviceStatus.addr),
     [serviceStatus.addr],
   );
-  const usageListFingerprintRef = useRef<string | null>(null);
-  const importedUsageRefreshIdsRef = useRef<Set<string>>(new Set());
-  const importedUsageRefreshInFlightRef = useRef<Set<string>>(new Set());
-  const [importedUsageRefreshVersion, setImportedUsageRefreshVersion] = useState(0);
+  const previousUsageRef = useRef<AccountUsage[] | undefined>(undefined);
   const allowEmptyAccountListRef = useRef(false);
 
   useEffect(() => {
-    usageListFingerprintRef.current = null;
-    importedUsageRefreshIdsRef.current.clear();
-    importedUsageRefreshInFlightRef.current.clear();
+    previousUsageRef.current = undefined;
     allowEmptyAccountListRef.current = false;
   }, [serviceStatus.addr]);
 
@@ -266,13 +196,15 @@ export function useAccounts() {
         dayStartTs: localDayRange.dayStartTs,
         dayEndTs: localDayRange.dayEndTs,
       }),
-    enabled: areAccountQueriesEnabled,
+    // 只复用已有完整快照，冷启动直接读取账号和用量，不再额外拉取模型、密钥和日志。
+    enabled: false,
     retry: 1,
     staleTime: STARTUP_SNAPSHOT_STALE_TIME,
   });
-  const startupSnapshot =
-    startupSnapshotQuery.data ||
-    queryClient.getQueryData<StartupSnapshot>(startupSnapshotQueryKey);
+  const snapshotIsFresh = () => queryClient.getQueryCache()
+    .find({ queryKey: startupSnapshotQueryKey, exact: true })
+    ?.isStaleByTime(STARTUP_SNAPSHOT_STALE_TIME) === false;
+  const startupSnapshot = snapshotIsFresh() ? startupSnapshotQuery.data : undefined;
   const startupAccounts = useMemo(
     () => startupSnapshot?.accounts ?? [],
     [startupSnapshot?.accounts],
@@ -305,22 +237,6 @@ export function useAccounts() {
     return false;
   };
 
-  const queueImportedUsageRefresh = (ids: string[] | undefined) => {
-    const importedIds = normalizeImportedAccountIds(ids);
-    if (importedIds.length === 0) {
-      return;
-    }
-    let changed = false;
-    for (const accountId of importedIds) {
-      if (!importedUsageRefreshIdsRef.current.has(accountId)) {
-        importedUsageRefreshIdsRef.current.add(accountId);
-        changed = true;
-      }
-    }
-    if (changed) {
-      setImportedUsageRefreshVersion((version) => version + 1);
-    }
-  };
   // 账号实体列表只在显式账号操作/手动刷新时更新；用量轮询只更新当前服务的用量快照。
   const accountsQuery = useQuery({
     queryKey: accountListQueryKey,
@@ -336,7 +252,8 @@ export function useAccounts() {
       }
       if (
         startupAccountList &&
-        startupAccountList.items.length > 0
+        startupAccountList.items.length > 0 &&
+        snapshotIsFresh()
       ) {
         console.warn(
           "account/list returned empty while startup snapshot still has accounts; keeping startup account list",
@@ -371,152 +288,42 @@ export function useAccounts() {
       startupUsages.length > 0 ? startupUsages : undefined,
   });
 
-  const usageListFingerprint = useMemo(
-    () => buildUsageListFingerprint(usagesQuery.data || []),
-    [usagesQuery.data],
-  );
-
   useEffect(() => {
-    if (importedUsageRefreshIdsRef.current.size === 0) {
-      return;
-    }
-
-    const capturedIds = new Set(
-      (usagesQuery.data || [])
-        .filter(hasCapturedUsage)
-        .map((usage) => usage.accountId)
-    );
-    if (capturedIds.size === 0) {
-      return;
-    }
-
-    let changed = false;
-    for (const accountId of Array.from(importedUsageRefreshIdsRef.current)) {
-      if (capturedIds.has(accountId)) {
-        importedUsageRefreshIdsRef.current.delete(accountId);
-        importedUsageRefreshInFlightRef.current.delete(accountId);
-        changed = true;
-      }
-    }
-    if (changed) {
-      setImportedUsageRefreshVersion((version) => version + 1);
-    }
-  }, [usageListFingerprint, usagesQuery.data]);
-
-  useEffect(() => {
-    if (!areAccountQueriesEnabled || importedUsageRefreshIdsRef.current.size === 0) {
-      return;
-    }
-
+    if (!areAccountQueriesEnabled) return;
     let disposed = false;
-    const refreshPendingImportedAccounts = async () => {
-      const targets = Array.from(importedUsageRefreshIdsRef.current)
-        .filter((accountId) => !importedUsageRefreshInFlightRef.current.has(accountId))
-        .slice(0, IMPORTED_USAGE_REFRESH_BATCH_SIZE);
-      if (targets.length === 0) {
-        return;
-      }
-
-      for (const accountId of targets) {
-        importedUsageRefreshInFlightRef.current.add(accountId);
-      }
-      await Promise.all(
-        targets.map(async (accountId) => {
-          try {
-            await accountClient.refreshUsage(accountId);
-          } catch (error) {
-            console.warn("imported account usage refresh failed", {
-              accountId,
-              error: getAppErrorMessage(error),
-            });
-          } finally {
-            importedUsageRefreshInFlightRef.current.delete(accountId);
-          }
-        })
-      );
-      if (!disposed) {
-        await queryClient.refetchQueries({ queryKey: usageListQueryKey, type: "active" });
-      }
-    };
-
-    void refreshPendingImportedAccounts();
-    const intervalId = window.setInterval(
-      () => void refreshPendingImportedAccounts(),
-      IMPORTED_USAGE_REFRESH_INTERVAL_MS
-    );
-
-    return () => {
-      disposed = true;
-      window.clearInterval(intervalId);
-    };
-  }, [
-    areAccountQueriesEnabled,
-    importedUsageRefreshVersion,
-    queryClient,
-    usageListQueryKey,
-  ]);
-
-  useEffect(() => {
-    if (!areAccountQueriesEnabled) {
-      return;
-    }
-
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    const refreshVisibleUsageData = () => {
-      void Promise.all([
-        queryClient.refetchQueries({ queryKey: usageListQueryKey, type: "active" }),
-        queryClient.invalidateQueries({ queryKey: ["usage-aggregate"] }),
-        queryClient.invalidateQueries({ queryKey: ["today-summary"] }),
-        queryClient.invalidateQueries({ queryKey: ["startup-snapshot"] }),
-        queryClient.invalidateQueries({ queryKey: CODEX_PROFILE_CANDIDATES_QUERY_KEY }),
-      ]);
-    };
-
+    let timer: number | undefined;
+    let unlisten: (() => void) | undefined;
+    // 批量导入与轮询可能短时间内连续写入快照。合并通知，但不无限延后刷新。
     void listenUsageRefreshCompleted(() => {
-      refreshVisibleUsageData();
+      if (disposed || timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void queryClient.refetchQueries({ queryKey: usageListQueryKey, type: "active" });
+      }, 150);
     }).then((cleanup) => {
-      if (disposed) {
-        cleanup();
-        return;
-      }
-      unlisten = cleanup;
+      if (disposed) cleanup();
+      else unlisten = cleanup;
     });
-
     return () => {
       disposed = true;
+      window.clearTimeout(timer);
       unlisten?.();
     };
   }, [areAccountQueriesEnabled, queryClient, usageListQueryKey]);
 
   useEffect(() => {
-    if (!areAccountQueriesEnabled) {
-      usageListFingerprintRef.current = null;
-      return;
-    }
-
-    if (!usagesQuery.isFetched) {
-      return;
-    }
-
-    const previousFingerprint = usageListFingerprintRef.current;
-    usageListFingerprintRef.current = usageListFingerprint;
-    if (previousFingerprint == null || previousFingerprint === usageListFingerprint) {
-      return;
-    }
-
+    if (!areAccountQueriesEnabled || !usagesQuery.isFetched || !usagesQuery.data) return;
+    // React Query 复用未变化的数据引用，避免每次轮询都排序和拼接所有快照。
+    const previous = previousUsageRef.current;
+    previousUsageRef.current = usagesQuery.data;
+    if (!previous || previous === usagesQuery.data) return;
     void Promise.all([
       queryClient.invalidateQueries({ queryKey: ["usage-aggregate"] }),
       queryClient.invalidateQueries({ queryKey: ["today-summary"] }),
-      queryClient.invalidateQueries({ queryKey: ["startup-snapshot"] }),
+      queryClient.invalidateQueries({ queryKey: ["startup-snapshot", serviceStatus.addr || null] }),
       queryClient.invalidateQueries({ queryKey: CODEX_PROFILE_CANDIDATES_QUERY_KEY }),
     ]);
-  }, [
-    areAccountQueriesEnabled,
-    queryClient,
-    usageListFingerprint,
-    usagesQuery.isFetched,
-  ]);
+  }, [areAccountQueriesEnabled, queryClient, serviceStatus.addr, usagesQuery.isFetched, usagesQuery.data]);
 
   const visibleAccountList = accountsQuery.data;
 
@@ -592,7 +399,7 @@ export function useAccounts() {
       queryClient.invalidateQueries({ queryKey: usageListQueryKey }),
       queryClient.invalidateQueries({ queryKey: ["usage-aggregate"] }),
       queryClient.invalidateQueries({ queryKey: ["today-summary"] }),
-      queryClient.invalidateQueries({ queryKey: ["startup-snapshot"] }),
+      queryClient.invalidateQueries({ queryKey: ["startup-snapshot", serviceStatus.addr || null] }),
       queryClient.invalidateQueries({ queryKey: ["logs"] }),
       queryClient.invalidateQueries({ queryKey: CODEX_PROFILE_CANDIDATES_QUERY_KEY }),
     ]);
@@ -601,13 +408,14 @@ export function useAccounts() {
   const invalidateAccountListData = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: accountListQueryKey }),
-      queryClient.invalidateQueries({ queryKey: ["startup-snapshot"] }),
+      queryClient.invalidateQueries({ queryKey: ["startup-snapshot", serviceStatus.addr || null] }),
     ]);
   };
 
   const invalidateAccountData = async () => {
     await Promise.all([
-      invalidateAccountListData(),
+      queryClient.invalidateQueries({ queryKey: accountListQueryKey }),
+      queryClient.invalidateQueries({ queryKey: buildAccountLookupQueryKey(serviceStatus.addr) }),
       invalidateUsageData(),
     ]);
   };
@@ -980,36 +788,17 @@ export function useAccounts() {
     },
   });
 
-  const importByDirectoryMutation = useMutation({
-    mutationFn: () => accountClient.importByDirectory(),
-    onSuccess: async (result: ImportByDirectoryResult) => {
+  const importMutation = useMutation({
+    mutationFn: (kind: "file" | "directory") =>
+      kind === "file" ? accountClient.importByFile() : accountClient.importByDirectory(),
+    onSuccess: async (result) => {
       if (result?.canceled) {
         toast.info(t("已取消导入"));
         return;
       }
-      queueImportedUsageRefresh(
-        result.usageRefreshAccountIds ?? result.importedAccountIds
-      );
       await invalidateAccountData();
-      toast.success(buildImportSummaryMessage(result, t));
-    },
-    onError: (error: unknown) => {
-      toast.error(`${t("导入失败")}: ${getAppErrorMessage(error)}`);
-    },
-  });
-
-  const importByFileMutation = useMutation({
-    mutationFn: () => accountClient.importByFile(),
-    onSuccess: async (result: ImportByFileResult) => {
-      if (result?.canceled) {
-        toast.info(t("已取消导入"));
-        return;
-      }
-      queueImportedUsageRefresh(
-        result.usageRefreshAccountIds ?? result.importedAccountIds
-      );
-      await invalidateAccountData();
-      toast.success(buildImportSummaryMessage(result, t));
+      const { level, message } = accountImportNotice(result, t);
+      toast[level](message);
     },
     onError: (error: unknown) => {
       toast.error(`${t("导入失败")}: ${getAppErrorMessage(error)}`);
@@ -1222,12 +1011,12 @@ export function useAccounts() {
       await deleteByStatusesMutation.mutateAsync(statuses);
     },
     importByFile: () => {
-      if (!ensureServiceReady("导入账号")) return;
-      importByFileMutation.mutate();
+      if (importMutation.isPending || !ensureServiceReady("导入账号")) return;
+      importMutation.mutate("file");
     },
     importByDirectory: () => {
-      if (!ensureServiceReady("导入账号")) return;
-      importByDirectoryMutation.mutate();
+      if (importMutation.isPending || !ensureServiceReady("导入账号")) return;
+      importMutation.mutate("directory");
     },
     exportAccounts: async (params?: AccountExportPayload) => {
       if (!ensureServiceReady("导出账号")) return;
@@ -1314,6 +1103,7 @@ export function useAccounts() {
         : "",
     isRefreshingAllRtAccounts: refreshAllAccountRtMutation.isPending,
     isRefreshingAllAccounts: refreshAllMutation.isPending,
+    isImporting: importMutation.isPending,
     isExporting: exportMutation.isPending,
     isWarmingUpAccounts: warmupMutation.isPending,
     isDeletingMany: deleteManyMutation.isPending,

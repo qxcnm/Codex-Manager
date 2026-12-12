@@ -94,26 +94,48 @@ impl AccountsRepository {
         account_ids: &[String],
     ) -> Result<Vec<Token>, DbErr> {
         let mut out = Vec::new();
-        for id in ids(account_ids) {
-            if let Some(t) = Self::find_token_by_account_id(db, &id).await? {
-                out.push(t)
-            }
+        for batch in ids(account_ids).chunks(500) {
+            let rows = crate::account_tokens::Entity::find()
+                .filter(crate::account_tokens::Column::AccountId.is_in(batch.iter().cloned()))
+                .all(db)
+                .await?;
+            out.extend(
+                rows.into_iter()
+                    .map(|row| Token::from(AccountTokenRecord::from(row))),
+            );
         }
+        out.sort_unstable_by(|a, b| a.account_id.cmp(&b.account_id));
+        out.dedup_by(|a, b| a.account_id == b.account_id);
         Ok(out)
     }
     pub async fn list_account_token_plans_for_accounts(
         db: &impl ConnectionTrait,
         account_ids: &[String],
     ) -> Result<Vec<AccountTokenPlan>, DbErr> {
-        Ok(Self::list_tokens_for_accounts(db, account_ids)
-            .await?
-            .into_iter()
-            .map(|t| AccountTokenPlan {
-                account_id: t.account_id,
-                id_token: t.id_token,
-                access_token: t.access_token,
-            })
-            .collect())
+        use crate::account_tokens::{Column, Entity};
+        use sea_orm::QuerySelect;
+
+        // Summaries never need refresh credentials or the refresh schedule.
+        let mut out = Vec::new();
+        for batch in ids(account_ids).chunks(500) {
+            let rows = Entity::find()
+                .select_only()
+                .columns([Column::AccountId, Column::IdToken, Column::AccessToken])
+                .filter(Column::AccountId.is_in(batch.iter().cloned()))
+                .into_tuple::<(String, String, String)>()
+                .all(db)
+                .await?;
+            for (account_id, id_token, access_token) in rows {
+                out.push(AccountTokenPlan {
+                    account_id,
+                    id_token,
+                    access_token,
+                });
+            }
+        }
+        out.sort_unstable_by(|a, b| a.account_id.cmp(&b.account_id));
+        out.dedup_by(|a, b| a.account_id == b.account_id);
+        Ok(out)
     }
     pub async fn list_account_import_token_subjects(
         db: &impl ConnectionTrait,

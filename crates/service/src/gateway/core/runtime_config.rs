@@ -22,6 +22,7 @@ static ASYNC_UPSTREAM_CLIENT_BUILD_COUNT: AtomicUsize = AtomicUsize::new(0);
 #[cfg(test)]
 static DIRECT_UPSTREAM_CLIENT_USE_COUNT: AtomicUsize = AtomicUsize::new(0);
 static RUNTIME_CONFIG_LOADED: OnceLock<()> = OnceLock::new();
+static REQUEST_GATE_SPLIT_STREAM: AtomicBool = AtomicBool::new(DEFAULT_REQUEST_GATE_SPLIT_STREAM);
 static REQUEST_GATE_WAIT_TIMEOUT_MS: AtomicU64 =
     AtomicU64::new(DEFAULT_REQUEST_GATE_WAIT_TIMEOUT_MS);
 static TRACE_BODY_PREVIEW_MAX_BYTES: AtomicUsize =
@@ -73,6 +74,7 @@ const DEFAULT_STRICT_REQUEST_PARAM_ALLOWLIST: bool = false;
 const DEFAULT_ENABLE_REQUEST_COMPRESSION: bool = true;
 const DEFAULT_USE_WEBSOCKET_UPSTREAM: bool = false;
 const DEFAULT_CODEX_IMAGE_GENERATION_ENABLED: bool = true;
+const DEFAULT_REQUEST_GATE_SPLIT_STREAM: bool = false;
 const DEFAULT_REQUEST_GATE_WAIT_TIMEOUT_MS: u64 = 0;
 const DEFAULT_TRACE_BODY_PREVIEW_MAX_BYTES: usize = 0;
 const DEFAULT_FRONT_PROXY_MAX_BODY_BYTES: usize = 0;
@@ -104,6 +106,7 @@ const MAX_GATEWAY_USER_AGENT_BYTES: usize = 512;
 const MAX_UPSTREAM_PROXY_POOL_SIZE: usize = 5;
 const MAX_CANDIDATE_CLIENT_CACHE_ENTRIES: usize = 512;
 
+const ENV_REQUEST_GATE_SPLIT_STREAM: &str = "CODEXMANAGER_REQUEST_GATE_SPLIT_STREAM";
 const ENV_REQUEST_GATE_WAIT_TIMEOUT_MS: &str = "CODEXMANAGER_REQUEST_GATE_WAIT_TIMEOUT_MS";
 const ENV_TRACE_BODY_PREVIEW_MAX_BYTES: &str = "CODEXMANAGER_TRACE_BODY_PREVIEW_MAX_BYTES";
 const ENV_FRONT_PROXY_MAX_BODY_BYTES: &str = "CODEXMANAGER_FRONT_PROXY_MAX_BODY_BYTES";
@@ -928,6 +931,11 @@ pub(crate) fn strict_request_param_allowlist_enabled() -> bool {
     STRICT_REQUEST_PARAM_ALLOWLIST.load(Ordering::Relaxed)
 }
 
+pub(crate) fn request_gate_split_stream() -> bool {
+    ensure_runtime_config_loaded();
+    REQUEST_GATE_SPLIT_STREAM.load(Ordering::Relaxed)
+}
+
 /// 函数 `request_gate_wait_timeout`
 ///
 /// 作者: gaohongshun
@@ -1677,6 +1685,13 @@ pub(super) fn token_exchange_default_issuer() -> String {
 /// # 返回
 /// 无
 pub(super) fn reload_from_env() {
+    REQUEST_GATE_SPLIT_STREAM.store(
+        env_bool_or(
+            ENV_REQUEST_GATE_SPLIT_STREAM,
+            DEFAULT_REQUEST_GATE_SPLIT_STREAM,
+        ),
+        Ordering::Relaxed,
+    );
     REQUEST_GATE_WAIT_TIMEOUT_MS.store(
         env_u64_or(
             ENV_REQUEST_GATE_WAIT_TIMEOUT_MS,
