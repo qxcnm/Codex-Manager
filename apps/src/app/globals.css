@@ -2,7 +2,7 @@
 
 @plugin "tailwindcss-animate";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *, [data-theme="dark-one"], [data-theme="dark-one"] *));
 
 @theme {
   --font-sans: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
@@ -1351,6 +1351,12 @@ body.low-transparency .console-metric::before {
   display: none;
 }
 
+body.low-transparency [data-slot="dialog-overlay"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.low-transparency .tray-preview-surface,
 body.low-transparency .glass-card,
 body.low-transparency .glass-sidebar,
 body.low-transparency .glass-header,
@@ -1375,8 +1381,8 @@ body.low-transparency [data-slot="select-trigger"],
 body.low-transparency .table-sticky-action-head,
 body.low-transparency .table-sticky-action-cell,
 body.low-transparency .sonner-toast {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   background: var(--card-solid) !important;
   box-shadow: none !important;
 }

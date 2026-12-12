@@ -123,12 +123,12 @@ export function GatewayTabContent({
 
   return (
     <Card className="glass-card mission-panel shadow-sm">
-      <CardHeader>
+      <CardHeader data-setting-target="policy">
         <CardTitle className="text-base">{t("网关策略")}</CardTitle>
         <CardDescription>{t("配置账号选路和请求头处理方式")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid gap-2">
+        <div data-setting-target="routeStrategy" className="grid gap-2">
           <Label>{t("账号选路策略")}</Label>
           <Select
             value={snapshot.routeStrategy || "ordered"}
@@ -159,7 +159,10 @@ export function GatewayTabContent({
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-start sm:justify-between">
+        <div
+          data-setting-target="threadAwareAccountDistributionEnabled"
+          className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-start sm:justify-between"
+        >
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Workflow className="h-4 w-4 text-primary" />
@@ -179,7 +182,10 @@ export function GatewayTabContent({
           />
         </div>
 
-        <div className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-start sm:justify-between">
+        <div
+          data-setting-target="requestLogPayloadRedactionEnabled"
+          className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-start sm:justify-between"
+        >
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-primary" />
@@ -199,7 +205,10 @@ export function GatewayTabContent({
           />
         </div>
 
-        <div className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-start sm:justify-between">
+        <div
+          data-setting-target="requestLogPayloadPreviewEnabled"
+          className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-start sm:justify-between"
+        >
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <FileText className="h-4 w-4 text-primary" />
@@ -219,7 +228,7 @@ export function GatewayTabContent({
           />
         </div>
 
-        <div className="grid gap-2 border-t pt-6">
+        <div data-setting-target="freeAccountMaxModel" className="grid gap-2 border-t pt-6">
           <Label>{t("Free 账号模型上限")}</Label>
           <Select
             value={snapshot.freeAccountMaxModel || "auto"}
@@ -256,7 +265,10 @@ export function GatewayTabContent({
         </div>
 
         <div className="grid gap-4 border-t pt-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div
+            data-setting-target="quotaGuard"
+            className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+          >
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-primary" />
@@ -280,7 +292,7 @@ export function GatewayTabContent({
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="grid gap-2">
+            <div data-setting-target="primaryMinRemainingPercent" className="grid gap-2">
               <Label>{t("5 小时窗口保留 (%)")}</Label>
               <Input
                 type="number"
@@ -297,7 +309,7 @@ export function GatewayTabContent({
                 disabled={!snapshot.quotaGuard.enabled}
               />
             </div>
-            <div className="grid gap-2">
+            <div data-setting-target="secondaryMinRemainingPercent" className="grid gap-2">
               <Label>{t("周窗口保留 (%)")}</Label>
               <Input
                 type="number"
@@ -314,7 +326,10 @@ export function GatewayTabContent({
                 disabled={!snapshot.quotaGuard.enabled}
               />
             </div>
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2">
+            <div
+              data-setting-target="allowAllLowQuotaFallback"
+              className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2"
+            >
               <div className="space-y-1">
                 <Label>{t("全部低额度时兜底")}</Label>
                 <p className="text-[10px] text-muted-foreground">
@@ -337,7 +352,7 @@ export function GatewayTabContent({
           </div>
         </div>
 
-        <div className="grid gap-2">
+        <div data-setting-target="modelForwardRules" className="grid gap-2">
           <Label>{t("模型转发规则")}</Label>
           <ModelForwardRulesEditor
             rows={modelForwardRuleRows}
@@ -358,7 +373,7 @@ export function GatewayTabContent({
           </p>
         </div>
 
-        <div className="grid gap-2 border-t pt-6">
+        <div data-setting-target="gatewayUserAgent" className="grid gap-2 border-t pt-6">
           <Label htmlFor="gateway-user-agent">{t("全局 User-Agent")}</Label>
           <Input
             id="gateway-user-agent"
@@ -386,7 +401,7 @@ export function GatewayTabContent({
           </p>
         </div>
 
-        <div className="grid gap-2">
+        <div data-setting-target="gatewayOriginator" className="grid gap-2">
           <Label>{t("上游 Originator")}</Label>
           <Input
             className="h-10 max-w-md font-mono"
@@ -410,7 +425,7 @@ export function GatewayTabContent({
           </p>
         </div>
 
-        <div className="grid gap-2">
+        <div data-setting-target="gatewayResidencyRequirement" className="grid gap-2">
           <Label>{t("区域驻留要求")}</Label>
           <Select
             value={(snapshot.gatewayResidencyRequirement ?? "") || EMPTY_RESIDENCY_OPTION}
@@ -445,7 +460,7 @@ export function GatewayTabContent({
           </p>
         </div>
 
-        <div className="grid gap-2 pt-2">
+        <div data-setting-target="upstreamProxyUrl" className="grid gap-2 pt-2">
           <Label>{t("上游代理 (Proxy)")}</Label>
           <Input
             placeholder="http://127.0.0.1:7890"
@@ -476,7 +491,7 @@ export function GatewayTabContent({
           <p className="text-[10px] text-muted-foreground">{t("支持 http/https/socks5，留空表示直连。")}</p>
         </div>
 
-        <div className="grid gap-2">
+        <div data-setting-target="upstreamProxyBypassHosts" className="grid gap-2">
           <div className="flex max-w-2xl flex-wrap items-center justify-between gap-2">
             <Label>{t("代理 Bypass 域名")}</Label>
             <div className="flex items-center gap-2">
@@ -513,7 +528,10 @@ export function GatewayTabContent({
         </div>
 
         <div className="grid gap-4 border-t pt-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div
+            data-setting-target="sseKeepaliveEnabled"
+            className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+          >
             <div className="space-y-1">
               <Label htmlFor="sse-keepalive-enabled">{t("保持连接心跳")}</Label>
               <p className="text-[10px] text-muted-foreground">
@@ -530,7 +548,7 @@ export function GatewayTabContent({
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="grid gap-2">
+            <div data-setting-target="sseKeepaliveIntervalMs" className="grid gap-2">
               <Label htmlFor="sse-keepalive-interval-ms">
                 {t("SSE 保活间隔 (ms)")}
               </Label>
@@ -548,7 +566,7 @@ export function GatewayTabContent({
                 disabled={!snapshot.sseKeepaliveEnabled}
               />
             </div>
-            <div className="grid gap-2">
+            <div data-setting-target="upstreamTotalTimeoutMs" className="grid gap-2">
               <Label>{t("上游总超时 (ms，0 为关闭)")}</Label>
               <Input
                 type="number"
@@ -562,7 +580,7 @@ export function GatewayTabContent({
                 onBlur={() => saveTransportField("upstreamTotalTimeoutMs", 0)}
               />
             </div>
-            <div className="grid gap-2">
+            <div data-setting-target="upstreamStreamTimeoutMs" className="grid gap-2">
               <Label>{t("上游流式空闲超时 (ms)")}</Label>
               <Input
                 type="number"

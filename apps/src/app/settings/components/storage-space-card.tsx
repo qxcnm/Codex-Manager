@@ -90,7 +90,7 @@ export function StorageSpaceCard({
 
   return (
     <Card className="glass-card mission-panel shadow-sm">
-      <CardHeader>
+      <CardHeader data-setting-target="storage">
         <div className="flex items-center gap-2">
           <Database className="h-4 w-4 text-primary" />
           <CardTitle className="text-base">{t("数据库空间")}</CardTitle>

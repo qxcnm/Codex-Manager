@@ -461,8 +461,8 @@ export function RequestLogsTabContent({
         <div className="text-xs text-muted-foreground">
           {matchCount}
         </div>
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-4 sm:gap-6">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="whitespace-nowrap text-xs text-muted-foreground">
               {t("每页显示")}
             </span>
@@ -481,7 +481,7 @@ export function RequestLogsTabContent({
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -500,7 +500,7 @@ export function RequestLogsTabContent({
             >
               {t("上一页")}
             </Button>
-            <div className="min-w-[68px] text-center text-xs font-medium">
+            <div className="min-w-[68px] text-center text-xs font-medium max-sm:order-first max-sm:w-full max-sm:text-left">
               {t("第")} {currentPage} / {showSummary ? totalPages : "–"} {t("页")}
             </div>
             <Button
@@ -544,7 +544,7 @@ function LogPageJump({ currentPage, totalPages, onJumpPage, t }: {
 
   return (
     <form
-      className="flex items-center gap-2"
+      className="flex flex-wrap items-center gap-2"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();

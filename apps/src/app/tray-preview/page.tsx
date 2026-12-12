@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
+import { useContext, useState, type MouseEvent } from "react";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -12,6 +12,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { TrayStartupError } from "@/components/layout/tray-startup";
 import { Button } from "@/components/ui/button";
 import { useDashboardStats } from "@/hooks/useDashboardStats";
 import {
@@ -42,7 +43,7 @@ interface QuotaLineProps {
 
 function MetricTile({ label, value, icon: Icon, tone }: MetricTileProps) {
   return (
-    <div className="rounded-xl border border-border/50 bg-card/65 px-3 py-2.5 shadow-inner">
+    <div className="tray-preview-surface rounded-xl border border-border/50 bg-card/65 px-3 py-2.5 shadow-inner">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="truncate text-[11px] font-medium text-muted-foreground">
           {label}
@@ -80,6 +81,7 @@ function QuotaLine({ label, value, resetsAt, emptyResetText, tone }: QuotaLinePr
 
 export default function TrayPreviewPage() {
   const { t } = useI18n();
+  const startupError = useContext(TrayStartupError);
   const [isOpenButtonHovered, setIsOpenButtonHovered] = useState(false);
   const [isOpenButtonFocused, setIsOpenButtonFocused] = useState(false);
   const {
@@ -87,6 +89,7 @@ export default function TrayPreviewPage() {
     currentAccount,
     isLoading,
     isServiceReady,
+    refetchSnapshot,
     isError,
     error,
   } = useDashboardStats({
@@ -110,9 +113,9 @@ export default function TrayPreviewPage() {
 
   return (
     <div className="h-screen overflow-hidden bg-transparent font-sans text-foreground">
-      <section className="relative h-full overflow-hidden rounded-[18px] border border-border/60 bg-card/90 shadow-2xl">
+      <section className="tray-preview-surface relative h-full overflow-hidden rounded-[18px] border border-border/60 bg-card/90 shadow-2xl">
         <div className="flex h-full flex-col p-4">
-          <header className="mb-3 flex items-start justify-between gap-3">
+          <header className="mb-2 flex shrink-0 items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span
@@ -149,24 +152,40 @@ export default function TrayPreviewPage() {
             </Button>
           </header>
 
-          {isLoading ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin" />
-              <p className="text-[12px]">{t("正在同步状态")}</p>
-            </div>
-          ) : isError ? (
-            <div className="flex flex-1 flex-col justify-center gap-3 rounded-xl border border-red-500/[0.15] bg-red-500/[0.08] p-4 text-[12px] text-red-700 dark:text-red-200">
+          {startupError || isError ? (
+            <div
+              role="alert"
+              className="flex min-h-0 flex-1 flex-col justify-center-safe gap-3 overflow-y-auto rounded-xl border border-red-500/[0.15] bg-red-500/[0.08] p-4 text-[12px] text-red-700 dark:text-red-200"
+            >
               <div className="flex items-center gap-2 font-semibold">
                 <CircleOff className="h-4 w-4" />
                 {t("状态读取失败")}
               </div>
-              <p className="max-h-[4.5em] overflow-hidden break-all text-red-700/80 dark:text-red-200/80">
-                {error instanceof Error ? error.message : String(error || "")}
+              <p className="max-h-24 overflow-y-auto break-all text-red-700/80 dark:text-red-200/80">
+                {startupError?.message ?? (error instanceof Error ? error.message : String(error || ""))}
               </p>
+              <Button
+                className="shrink-0"
+                size="sm"
+                variant="outline"
+                onClick={startupError ? startupError.retry : () => void refetchSnapshot()}
+              >
+                {t("重试")}
+              </Button>
+            </div>
+          ) : isLoading ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin" />
+              <p className="text-[12px]">{t("正在同步状态")}</p>
             </div>
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col gap-3">
-              <div className="grid grid-cols-2 gap-2">
+            <div
+              role="region"
+              aria-label={t("概览")}
+              tabIndex={0}
+              className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <div className="grid shrink-0 grid-cols-2 gap-2">
                 <MetricTile
                   label={t("总账号数")}
                   value={stats.total}
@@ -193,13 +212,16 @@ export default function TrayPreviewPage() {
                 />
               </div>
 
-              <div className="rounded-xl border border-border/50 bg-card/60 p-3 shadow-inner">
+              <div className="tray-preview-surface shrink-0 rounded-xl border border-border/50 bg-card/60 p-3 shadow-inner">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[11px] font-medium text-muted-foreground">
                       {t("当前活跃账号")}
                     </p>
-                    <p className="break-all text-[13px] font-semibold leading-snug [overflow-wrap:anywhere]">
+                    <p
+                      className="truncate text-[13px] font-semibold leading-snug"
+                      title={currentAccount?.name}
+                    >
                       {currentAccount?.name || t("暂无可识别的活跃账号")}
                     </p>
                   </div>

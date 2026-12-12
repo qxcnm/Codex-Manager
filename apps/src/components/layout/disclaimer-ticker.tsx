@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +39,7 @@ export function DisclaimerTicker({ compact = false }: { compact?: boolean }) {
   const { t } = useI18n();
   const [activeIndex, setActiveIndex] = useState(0);
   const [open, setOpen] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (compact) return;
@@ -91,9 +92,9 @@ export function DisclaimerTicker({ compact = false }: { compact?: boolean }) {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-xl">
+        <DialogContent initialFocus={titleRef} className="max-w-xl auto-rows-max overflow-y-auto! overscroll-contain">
           <DialogHeader>
-            <DialogTitle>{t("免责声明")}</DialogTitle>
+            <DialogTitle ref={titleRef} tabIndex={-1} className="pr-8">{t("免责声明")}</DialogTitle>
             <DialogDescription>
               {t("以下内容与 README 保持一致，适合作为使用前的统一提示。")}
             </DialogDescription>

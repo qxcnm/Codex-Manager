@@ -70,7 +70,7 @@ export function GeneralBasicsCard({
 }) {
   return (
     <Card className="glass-card mission-panel shadow-sm">
-      <CardHeader>
+      <CardHeader data-setting-target="basics">
         <div className="flex items-center gap-2">
           <AppWindow className="h-4 w-4 text-primary" />
           <CardTitle className="text-base">{t("基础设置")}</CardTitle>
@@ -78,7 +78,11 @@ export function GeneralBasicsCard({
         <CardDescription>{t("控制应用启动和窗口行为")}</CardDescription>
       </CardHeader>
       <CardContent className="divide-y divide-border/60">
-        <div className="flex items-center justify-between gap-4 pb-3" data-testid="settings-language-row">
+        <div
+          data-setting-target="locale"
+          className="flex items-center justify-between gap-4 pb-3"
+          data-testid="settings-language-row"
+        >
           <div className="flex min-w-0 flex-col gap-0.5">
             <Label htmlFor="settings-language">{t("界面语言")}</Label>
             <p id="settings-language-description" className="text-xs text-muted-foreground">
@@ -92,7 +96,10 @@ export function GeneralBasicsCard({
             className="shrink-0"
           />
         </div>
-        <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          data-setting-target="update"
+          className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+        >
           <div className="min-w-0 space-y-1">
             <Label>{updateActionLabel}</Label>
             <p className="text-xs text-muted-foreground">{updateActionDescription}</p>
@@ -141,7 +148,7 @@ export function GeneralBasicsCard({
             {updateActionBusyLabel}
           </Button>
         </div>
-        <div className="flex items-center justify-between gap-4 py-3">
+        <div data-setting-target="updateAutoCheck" className="flex items-center justify-between gap-4 py-3">
           <div className="min-w-0 space-y-0.5">
             <Label>{t("自动检查更新")}</Label>
             <p className="text-xs text-muted-foreground">
@@ -157,7 +164,10 @@ export function GeneralBasicsCard({
             }
           />
         </div>
-        <div className="flex items-center justify-between gap-4 py-3">
+        <div
+          data-setting-target="autoStartEnabled"
+          className="flex items-center justify-between gap-4 py-3"
+        >
           <div className="min-w-0 space-y-0.5">
             <Label>{t("开机自动启动")}</Label>
             <p className="text-xs text-muted-foreground">{t("系统登录后自动启动桌面端并保持网关可用")}</p>
@@ -169,7 +179,10 @@ export function GeneralBasicsCard({
             onCheckedChange={(value) => updateSettings.mutate({ autoStartEnabled: value })}
           />
         </div>
-        <div className="flex items-center justify-between gap-4 py-3">
+        <div
+          data-setting-target="showMainWindowOnStartup"
+          className="flex items-center justify-between gap-4 py-3"
+        >
           <div className="min-w-0 space-y-0.5">
             <Label>{t("启动时显示主界面")}</Label>
             <p className="text-xs text-muted-foreground">
@@ -185,7 +198,10 @@ export function GeneralBasicsCard({
             }
           />
         </div>
-        <div className="flex items-center justify-between gap-4 py-3">
+        <div
+          data-setting-target="closeToTrayOnClose"
+          className="flex items-center justify-between gap-4 py-3"
+        >
           <div className="min-w-0 space-y-0.5">
             <Label>{t("关闭时最小化到托盘")}</Label>
             <p className="text-xs text-muted-foreground">{t("点击关闭按钮不会直接退出程序")}</p>
@@ -197,7 +213,10 @@ export function GeneralBasicsCard({
             onCheckedChange={(value) => updateSettings.mutate({ closeToTrayOnClose: value })}
           />
         </div>
-        <div className="flex items-center justify-between gap-4 py-3">
+        <div
+          data-setting-target="keepWindowUiMounted"
+          className="flex items-center justify-between gap-4 py-3"
+        >
           <div className="min-w-0 space-y-0.5">
             <Label>{t("窗口界面资源常驻")}</Label>
             <p className="text-xs text-muted-foreground">
@@ -219,7 +238,7 @@ export function GeneralBasicsCard({
             onCheckedChange={(value) => updateSettings.mutate({ keepWindowUiMounted: value })}
           />
         </div>
-        <div className="flex items-center justify-between gap-4 pt-3">
+        <div data-setting-target="lowTransparency" className="flex items-center justify-between gap-4 pt-3">
           <div className="min-w-0 space-y-0.5">
             <Label>{t("视觉性能模式")}</Label>
             <p className="text-xs text-muted-foreground">{t("关闭毛玻璃等特效以提升低配电脑性能")}</p>

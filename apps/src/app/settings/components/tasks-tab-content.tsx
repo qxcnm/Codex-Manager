@@ -82,7 +82,7 @@ export function TasksTabContent({
   return (
     <>
       <Card className="glass-card mission-panel shadow-sm">
-        <CardHeader>
+        <CardHeader data-setting-target="backgroundTasks">
           <CardTitle className="text-base">{t("后台任务线程")}</CardTitle>
           <CardDescription>{t("管理自动轮询和保活任务；")}</CardDescription>
         </CardHeader>
@@ -106,7 +106,8 @@ export function TasksTabContent({
           ].map((task) => (
             <div
               key={task.enabledKey}
-              className="flex items-center justify-between gap-4 rounded-lg bg-accent/20 p-3"
+              data-setting-target={task.enabledKey}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-accent/20 p-3"
             >
               <div className="flex items-center gap-3">
                 <Switch
@@ -152,7 +153,10 @@ export function TasksTabContent({
               </div>
             </div>
           ))}
-          <div className="grid gap-3 rounded-lg bg-accent/20 p-3 lg:grid-cols-[minmax(180px,240px)_minmax(180px,1fr)] lg:items-end">
+          <div
+            data-setting-target="warmupCronEnabled"
+            className="grid gap-3 rounded-lg bg-accent/20 p-3 lg:grid-cols-[minmax(180px,240px)_minmax(180px,1fr)] lg:items-end"
+          >
             <div className="flex items-center gap-3 lg:self-center">
               <Switch
                 checked={snapshot.backgroundTasks.warmupCronEnabled}
@@ -221,7 +225,7 @@ export function TasksTabContent({
           <Card size="sm">
             <CardContent>
               <div className="grid gap-4 lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)] lg:items-end">
-                <div className="space-y-2">
+                <div data-setting-target="workerMode" className="space-y-2">
                   <Label>{t("运行模式")}</Label>
                   <Select
                     value={activeWorkerModeValue}
@@ -281,7 +285,10 @@ export function TasksTabContent({
               </div>
 
               <Separator className="my-4" />
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div
+                data-setting-target="advanced"
+                className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+              >
                 <p className="text-xs leading-6 text-muted-foreground">
                   {activeWorkerSummary}
                 </p>

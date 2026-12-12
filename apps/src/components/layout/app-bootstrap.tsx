@@ -15,6 +15,7 @@ import { CodexCliOnboardingDialog } from "@/components/layout/codex-cli-onboardi
 import { AutomaticUpdateChecker } from "@/components/layout/automatic-update-checker";
 import { applyAppearancePreset } from "@/lib/appearance";
 import { useRuntimeCapabilities } from "@/hooks/useRuntimeCapabilities";
+import { TrayStartupError } from "@/components/layout/tray-startup";
 import { isTrayPreviewPath } from "@/components/layout/app-frame";
 import {
   formatServiceError,
@@ -129,7 +130,8 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
     useRuntimeCapabilities();
   const [isInitializing, setIsInitializing] = useState(true);
   const [desktopStartupSettled, setDesktopStartupSettled] = useState(false);
-  const hasInitializedOnce = useRef(false);
+  const [hasInitializedOnce, setHasInitializedOnce] = useState(false);
+  const initInFlight = useRef(false);
   const hasBootstrappedOnce = useRef(false);
   const unsupportedRuntimeRetryCountRef = useRef(0);
   const serviceStatusRef = useRef(serviceStatus);
@@ -239,7 +241,7 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
       });
       applyLowTransparency(lowTransparency);
       setIsInitializing(false);
-      hasInitializedOnce.current = true;
+      setHasInitializedOnce(true);
     },
     [setServiceStatus],
   );
@@ -248,14 +250,16 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
     (lowTransparency: boolean) => {
       applyLowTransparency(lowTransparency);
       setIsInitializing(false);
-      hasInitializedOnce.current = true;
+      setHasInitializedOnce(true);
     },
     [],
   );
 
   const init = useCallback(async () => {
+    if (initInFlight.current) return;
+    initInFlight.current = true;
     // Only show full screen loading if we haven't initialized once
-    if (!hasInitializedOnce.current) {
+    if (!hasInitializedOnce) {
       setIsInitializing(true);
     }
     setError(null);
@@ -272,7 +276,7 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
       const desktopRuntime = detectedRuntimeCapabilities.mode === "desktop-tauri";
 
       if (detectedRuntimeCapabilities.mode === "unsupported-web") {
-        if (!hasInitializedOnce.current) {
+        if (!hasInitializedOnce) {
           setServiceStatus({ connected: false, version: "" });
           setError(
             detectedRuntimeCapabilities.unsupportedReason ||
@@ -316,7 +320,7 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
         const connectToDesktopService = isTrayPreview
           ? initializeService(addr, TRAY_PREVIEW_SERVICE_INITIALIZE_RETRIES)
           : initializeOrStartService(addr);
-        void connectToDesktopService
+        await connectToDesktopService
           .then((initializeResult) => {
             applyConnectedServiceState(addr, initializeResult.version, settings.lowTransparency);
           })
@@ -334,21 +338,24 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
         const initializeResult = await initializeService(addr, 0);
         applyConnectedServiceState(addr, initializeResult.version, settings.lowTransparency);
       } catch (serviceError: unknown) {
-        if (!hasInitializedOnce.current) {
+        if (!hasInitializedOnce) {
           setServiceStatus({ addr, connected: false, version: "" });
           setError(formatServiceError(serviceError));
         }
         setIsInitializing(false);
       }
     } catch (appError: unknown) {
-      if (!hasInitializedOnce.current) {
+      if (isTrayPreview || !hasInitializedOnce) {
         setError(appError instanceof Error ? appError.message : String(appError));
       }
       setIsInitializing(false);
+    } finally {
+      initInFlight.current = false;
     }
     // 使用 ref 读取最新 serviceStatus，避免把初始化流程绑定到状态抖动上
   }, [
     applyConnectedServiceState,
+    hasInitializedOnce,
     initializeService,
     initializeOrStartService,
     isTrayPreview,
@@ -491,8 +498,19 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
   }, [init]);
 
   useEffect(() => {
+    if (isDesktopRuntime || hasInitializedOnce || isInitializing || !error) {
+      return;
+    }
+    const retryOnReconnect = () => {
+      if (!hasInitializedOnce) void init();
+    };
+    window.addEventListener("online", retryOnReconnect);
+    return () => window.removeEventListener("online", retryOnReconnect);
+  }, [error, hasInitializedOnce, init, isDesktopRuntime, isInitializing]);
+
+  useEffect(() => {
     if (
-      hasInitializedOnce.current ||
+      hasInitializedOnce ||
       isInitializing ||
       !error ||
       !isUnsupportedWebRuntime ||
@@ -504,11 +522,12 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
     }
 
     const retryId = window.setTimeout(() => {
+      if (!window.navigator.onLine) return;
       unsupportedRuntimeRetryCountRef.current += 1;
       void init();
     }, UNSUPPORTED_RUNTIME_AUTO_RETRY_DELAY_MS);
     return () => window.clearTimeout(retryId);
-  }, [error, init, isInitializing, isUnsupportedWebRuntime]);
+  }, [error, hasInitializedOnce, init, isInitializing, isUnsupportedWebRuntime]);
 
   useEffect(() => {
     if (isDesktopRuntime || typeof window === "undefined") {
@@ -523,8 +542,8 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
     window.history.replaceState(window.history.state, "", canonicalUrl);
   }, [isDesktopRuntime, pathname]);
 
-  const showLoading = isInitializing && !hasInitializedOnce.current;
-  const showError = !!error && !hasInitializedOnce.current;
+  const showLoading = isInitializing && !hasInitializedOnce;
+  const showError = !!error && !hasInitializedOnce;
   const showPortRecovery =
     showError &&
     supportsLocalServiceStart &&
@@ -542,7 +561,11 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
   return (
     <>
       {/* Always keep children mounted to prevent Header/Sidebar remounting 'reload' feel */}
-      {children}
+      {isTrayPreview ? (
+        <TrayStartupError.Provider value={error ? { message: error, retry: init } : null}>
+          {children}
+        </TrayStartupError.Provider>
+      ) : children}
 
       <CodexCliOnboardingDialog
         open={showCodexGuide}
@@ -560,8 +583,8 @@ export function AppBootstrap({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {!isTrayPreview && (showLoading || showError) && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/92 px-4">
-          <div className="mission-panel flex w-full max-w-md flex-col items-center gap-6 rounded-lg glass-card p-10 shadow-sm animate-in fade-in zoom-in duration-500">
+        <div className="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto bg-background/92 p-4">
+          <div className="mission-panel my-auto flex w-full max-w-md shrink-0 flex-col items-center gap-6 rounded-lg glass-card p-5 sm:p-10 shadow-sm animate-in fade-in zoom-in duration-500">
             {showLoading ? (
               <>
                 <div className="relative flex h-16 w-16 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary shadow-sm">

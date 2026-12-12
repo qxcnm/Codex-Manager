@@ -77,6 +77,7 @@ import {
 } from "@/app/settings/components/general-tab-cards";
 import { GeneralBasicsCard } from "@/app/settings/components/general-basics-card";
 import { DesktopDiagnosticsCard } from "@/app/settings/components/desktop-diagnostics-card";
+import { SettingsSearch } from "@/app/settings/components/settings-search";
 import { StorageSpaceCard } from "@/app/settings/components/storage-space-card";
 import { TasksTabContent } from "@/app/settings/components/tasks-tab-content";
 import {
@@ -294,6 +295,7 @@ function AdminSettingsPage() {
     canCloseToTray,
   } = useRuntimeCapabilities();
   const isPageActive = useDesktopPageActive("/settings/");
+  const settingsRoot = useRef<HTMLDivElement>(null);
   const isSnapshotQueryEnabled = useDeferredDesktopActivation(
     canAccessManagementRpc,
   );
@@ -723,7 +725,8 @@ function AdminSettingsPage() {
         const keyword = envSearch.toLowerCase();
         return (
           item.key.toLowerCase().includes(keyword) ||
-          item.label.toLowerCase().includes(keyword)
+          item.label.toLowerCase().includes(keyword) ||
+          t(item.label).toLowerCase().includes(keyword)
         );
       })
   )
@@ -1357,12 +1360,42 @@ function AdminSettingsPage() {
   }
 
   return (
-    <div className="flex w-full max-w-[1120px] flex-col gap-3">
-      <div>
-        <h2 className="text-xl font-semibold">{t("系统设置")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("管理应用行为、网关策略及后台任务")}
-        </p>
+    <div
+      ref={settingsRoot}
+      className="flex w-full min-w-0 max-w-[1120px] flex-col gap-3 [&_[data-setting-target]:focus]:rounded-md [&_[data-setting-target]:focus]:outline-2 [&_[data-setting-target]:focus]:-outline-offset-2 [&_[data-setting-target]:focus]:outline-primary"
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-xl font-semibold">{t("系统设置")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t("管理应用行为、网关策略及后台任务")}
+          </p>
+        </div>
+        {isPageActive && (
+          <SettingsSearch
+            rootRef={settingsRoot}
+            options={{
+              snapshot,
+              isDesktopRuntime,
+              canAccessManagementRpc,
+              canSelfUpdate,
+              canAutoStart,
+              canCloseToTray,
+              showAccessControlSettings,
+              updateActionLabel,
+              updateActionBusy,
+              workerModeBusy: deriveConcurrencyRecommendation.isPending,
+              isSaving: updateSettings.isPending,
+            }}
+            onNavigate={({ tab, envKey }) => {
+              setActiveTab(tab);
+              if (envKey) {
+                setEnvSearch("");
+                setSelectedEnvKey(envKey);
+              }
+            }}
+          />
+        )}
       </div>
 
       <Tabs

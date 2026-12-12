@@ -176,6 +176,7 @@ export function useDashboardStats(options: UseDashboardStatsOptions = {}) {
       shouldWarmupPoll,
     isSyncingSnapshot: shouldWarmupPoll,
     isServiceReady,
+    refetchSnapshot: snapshotQuery.refetch,
     isError: snapshotQuery.isError,
     error: snapshotQuery.error,
   };

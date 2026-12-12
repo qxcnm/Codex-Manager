@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Gauge, LogOut, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useAppStore } from "@/lib/store/useAppStore";
@@ -14,6 +14,7 @@ import { serviceClient } from "@/lib/api/service-client";
 import { appClient } from "@/lib/api/app-client";
 import { useRuntimeCapabilities } from "@/hooks/useRuntimeCapabilities";
 import { useI18n } from "@/lib/i18n/provider";
+import { cn } from "@/lib/utils";
 import {
   formatServiceError,
   isExpectedInitializeResult,
@@ -45,34 +46,18 @@ export function Header() {
   const setAppSettings = useAppStore((state) => state.setAppSettings);
   const { t } = useI18n();
   const [isToggling, setIsToggling] = useState(false);
-  const [portInput, setPortInput] = useState("48760");
+  const [portDraft, setPortDraft] = useState<string | null>(null);
+  const [savingPort, setSavingPort] = useState<Promise<string | null> | null>(null);
   const { canManageService, isDesktopRuntime, mode } = useRuntimeCapabilities();
   const { data: session, isLoading: isSessionLoading } = useAppSession();
   const role = resolveSessionRole(session, isSessionLoading, isDesktopRuntime);
   const routeAccess = { role, mode: session?.mode ?? null, isDesktopRuntime };
 
-  useEffect(() => {
-    const current = String(serviceStatus.addr || DEFAULT_SERVICE_ADDR);
-    const [, port = current] = current.split(":");
-    setPortInput(port || "48760");
-  }, [serviceStatus.addr]);
+  const currentAddr = serviceStatus.addr || DEFAULT_SERVICE_ADDR;
+  const currentPort = currentAddr.match(/:(\d+)$/)?.[1] ?? "48760";
+  const statusLabel = serviceStatus.connected ? t("服务已连接") : t("服务未连接");
 
-  /**
-   * 函数 `getPageTitle`
-   *
-   * 作者: gaohongshun
-   *
-   * 时间: 2026-04-02
-   *
-   * # 参数
-   * 无
-   *
-   * # 返回
-   * 返回函数执行结果
-   */
-  const getPageTitle = () => {
-    return t(getTopLevelRouteLabel(currentShellPath, routeAccess));
-  };
+  const pageTitle = t(getTopLevelRouteLabel(currentShellPath, routeAccess));
 
   const canLogoutWebSession =
     mode === "web-gateway" &&
@@ -115,7 +100,9 @@ export function Header() {
   const handleToggleService = async (enabled: boolean) => {
     setIsToggling(true);
     try {
-      const nextAddr = await persistServiceAddr(serviceStatus.addr || `localhost:${portInput}`);
+      // A click on the switch can blur an edited port in the same interaction.
+      const nextAddr = await (savingPort ?? persistServiceAddr(currentAddr));
+      if (!nextAddr) return;
       if (enabled) {
         await serviceClient.start(nextAddr);
         const initResult = await serviceClient.initialize(nextAddr);
@@ -154,12 +141,25 @@ export function Header() {
    * 返回函数执行结果
    */
   const handlePortBlur = async () => {
-    try {
-      const nextAddr = await persistServiceAddr(`localhost:${portInput}`);
-      setServiceStatus({ addr: nextAddr });
-    } catch (error: unknown) {
-      toast.error(`${t("保存失败")}: ${formatServiceError(error)}`);
+    if (portDraft === null || savingPort) return;
+    const port = Number(portDraft);
+    if (port === Number(currentPort)) {
+      setPortDraft(null);
+      return;
     }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      toast.error(t("请输入 1-65535 之间的端口"));
+      setPortDraft(null);
+      return;
+    }
+    const save = persistServiceAddr(`localhost:${port}`).catch((error: unknown) => {
+      toast.error(`${t("保存失败")}: ${formatServiceError(error)}`);
+      return null;
+    });
+    setSavingPort(save);
+    await save;
+    setSavingPort(null);
+    setPortDraft(null);
   };
 
   const handleLogout = () => {
@@ -169,68 +169,79 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-[var(--shell-header-height)] shrink-0 items-center justify-between gap-2 glass-header px-3 sm:gap-3 sm:px-4 lg:px-6">
-        <div className="header-title-group flex min-w-0 flex-1 items-center overflow-hidden">
-          <h1 className="header-page-title min-w-0 truncate text-sm font-medium text-muted-foreground">
-            {getPageTitle()}
+      <header className={cn(
+        "sticky top-0 z-30 flex h-[var(--shell-header-height)] shrink-0 items-center justify-between gap-2 glass-header px-3 sm:gap-3 sm:px-4 lg:px-6",
+        "@max-[360px]:gap-1 @max-[360px]:px-2",
+        canManageService && "@max-[460px]:h-auto @max-[460px]:flex-wrap @max-[460px]:gap-y-1 @max-[460px]:py-1.5",
+      )}>
+        <div className="header-title-group flex min-w-0 flex-1 basis-16 items-center overflow-hidden">
+          <h1
+            id="shell-page-title"
+            className="header-page-title min-w-0 truncate text-sm font-medium text-muted-foreground"
+            title={pageTitle}
+          >
+            {pageTitle}
           </h1>
         </div>
 
-        <div className="header-action-cluster ml-auto flex max-w-full min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
-          <span
-            className="flex size-8 items-center justify-center sm:hidden"
-            title={serviceStatus.connected ? t("服务已连接") : t("服务未连接")}
-            aria-label={serviceStatus.connected ? t("服务已连接") : t("服务未连接")}
+        <div className="header-service-strip flex h-9 min-w-0 items-center rounded-md border border-border/60 bg-background/60 px-1 @max-[620px]:shrink-0">
+          <Badge
+            variant="secondary"
+            title={statusLabel}
+            className="header-service-badge h-8 min-w-0 shrink rounded-md border-0 bg-transparent px-2 text-xs font-medium text-foreground shadow-none @max-[620px]:px-1!"
           >
-            <span className={serviceStatus.connected ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-rose-500"} />
-          </span>
-          <div className="header-service-strip hidden h-9 min-w-0 items-center rounded-md border border-border/60 bg-background/60 px-1 sm:flex">
-            <Badge
-              variant="secondary"
-              className="header-service-badge h-8 shrink-0 rounded-md border-0 bg-transparent px-2 text-xs font-medium text-foreground shadow-none"
-            >
-              <span className={serviceStatus.connected ? "mr-2 size-2 rounded-full bg-emerald-500" : "mr-2 size-2 rounded-full bg-rose-500"} />
-              <span className="header-service-status-label">
-                {serviceStatus.connected ? t("服务已连接") : t("服务未连接")}
+            <span className={cn("size-2 shrink-0 rounded-full", serviceStatus.connected ? "bg-emerald-500" : "bg-rose-500")} />
+            <span className="header-service-status-label truncate @max-[620px]:sr-only">
+              {statusLabel}
+            </span>
+            {serviceStatus.version ? (
+              <span className="header-service-version ml-2 truncate border-l border-border/70 pl-2 font-mono text-xs text-muted-foreground @max-[900px]:hidden">
+                v{serviceStatus.version}
               </span>
-              {serviceStatus.version ? (
-                <span className="header-service-version ml-2 border-l border-border/70 pl-2 font-mono text-xs text-muted-foreground">
-                  v{serviceStatus.version}
-                </span>
-              ) : null}
-            </Badge>
-
-            {canManageService ? (
-              <div className="header-service-port flex h-7 shrink-0 items-center gap-1.5 border-l border-border/60 px-2">
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Gauge className="size-3.5 text-primary" />
-                  <span className="header-service-port-label hidden lg:inline">{t("端口")}</span>
-                </span>
-                <Input
-                  className="h-7 w-12 border-0 bg-transparent p-0 font-mono text-xs text-foreground focus-visible:ring-0"
-                  placeholder="48760"
-                  value={portInput}
-                  onChange={(event) => {
-                    const nextPort = event.target.value.replace(/[^\d]/g, "");
-                    setPortInput(nextPort);
-                    if (nextPort) setServiceStatus({ addr: `localhost:${nextPort}` });
-                  }}
-                  onBlur={() => void handlePortBlur()}
-                />
-                <Switch
-                  checked={serviceStatus.connected}
-                  disabled={isToggling}
-                  onCheckedChange={handleToggleService}
-                  className="scale-90"
-                />
-              </div>
             ) : null}
-          </div>
+          </Badge>
 
+          {canManageService ? (
+            <div className="header-service-port flex h-7 shrink-0 items-center gap-1.5 border-l border-border/60 px-2">
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Gauge className="size-3.5 text-primary" />
+                <span className="header-service-port-label hidden lg:inline">{t("端口")}</span>
+              </span>
+              <Input
+                aria-label={t("监听端口")}
+                inputMode="numeric"
+                className="h-7 w-12 shrink-0 border-0 bg-transparent p-0 font-mono text-xs text-foreground focus-visible:ring-0"
+                placeholder="48760"
+                value={portDraft ?? currentPort}
+                readOnly={isToggling || !!savingPort}
+                onChange={(event) => setPortDraft(event.target.value.replace(/\D/g, ""))}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && !event.nativeEvent.isComposing && !savingPort) {
+                    event.preventDefault();
+                    setPortDraft(null);
+                  }
+                }}
+                onBlur={() => void handlePortBlur()}
+              />
+              <Switch
+                aria-label={t("服务监听")}
+                checked={serviceStatus.connected}
+                disabled={isToggling}
+                onCheckedChange={handleToggleService}
+                className="scale-90 after:-inset-x-1"
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <div className={cn(
+          "header-action-cluster ml-auto flex shrink-0 items-center justify-end gap-1 @min-[620px]:gap-2",
+          canManageService && "@max-[460px]:w-full",
+        )}>
           <Button
             variant="ghost"
             size="icon"
-            className="header-service-refresh hidden size-9 text-muted-foreground hover:text-foreground sm:inline-flex"
+            className="header-service-refresh size-9 text-muted-foreground hover:text-foreground"
             onClick={() => window.location.reload()}
             title={t("刷新数据")}
             aria-label={t("刷新数据")}
@@ -255,7 +266,7 @@ export function Header() {
               aria-label={t("退出登录")}
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden text-xs sm:inline">{t("退出登录")}</span>
+              <span className="text-xs @max-[761px]:hidden">{t("退出登录")}</span>
             </Button>
           ) : null}
         </div>
