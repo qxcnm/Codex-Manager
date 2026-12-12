@@ -38,9 +38,11 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type MouseEvent,
 } from "react";
 
@@ -78,7 +80,7 @@ const NavItem = memo(({
   item: SidebarNavItem,
   isActive: boolean,
   isSidebarOpen: boolean,
-  onNavigate: (href: string, event: MouseEvent<HTMLAnchorElement>) => void,
+  onNavigate: (href: TopLevelRoutePath, event: MouseEvent<HTMLAnchorElement>) => void,
   itemName: string,
 }) => (
   <a
@@ -89,6 +91,7 @@ const NavItem = memo(({
     title={itemName}
     className={cn(
       "group/nav relative flex min-h-8 items-center gap-3 overflow-hidden rounded-md px-3 py-1 text-sm font-medium transition-colors hover:bg-primary/6 hover:text-foreground xl:min-h-9",
+      "focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary",
       !isSidebarOpen && "justify-center px-0",
       isActive
         ? "bg-primary/10 text-primary hover:text-primary"
@@ -105,28 +108,37 @@ const NavItem = memo(({
 
 NavItem.displayName = "NavItem";
 
-/**
- * 函数 `Sidebar`
- *
- * 作者: gaohongshun
- *
- * 时间: 2026-04-02
- *
- * # 参数
- * 无
- *
- * # 返回
- * 返回函数执行结果
- */
-export function Sidebar() {
+function handleNavKeyDown(event: KeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (!(event.target instanceof HTMLAnchorElement)) return;
+  const links = Array.from(event.currentTarget.querySelectorAll("a"));
+  const index = links.indexOf(event.target);
+  let next: number;
+  switch (event.key) {
+    case "Home": next = 0; break;
+    case "End": next = links.length - 1; break;
+    case "ArrowDown": next = Math.min(index + 1, links.length - 1); break;
+    case "ArrowUp": next = Math.max(index - 1, 0); break;
+    default: return;
+  }
+  event.preventDefault();
+  links[next]?.focus();
+}
+
+export function Sidebar({ drawerOpen, onGoToContent }: {
+  drawerOpen: boolean;
+  onGoToContent: (path: TopLevelRoutePath) => void;
+}) {
   const { t } = useI18n();
   const [logoFailed, setLogoFailed] = useState(false);
   const navScrollRef = useRef<HTMLDivElement>(null);
+  const brandRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const isSidebarOpen = useAppStore((state) => state.isSidebarOpen);
   const currentShellPath = useAppStore((state) => state.currentShellPath);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
+  const setSidebarOpen = useAppStore((state) => state.setSidebarOpen);
   const openCodexCliGuide = useAppStore((state) => state.openCodexCliGuide);
-  const navigateShellPath = useAppStore((state) => state.navigateShellPath);
   const { isDesktopRuntime } = useRuntimeCapabilities();
   const { data: session, isLoading: isSessionLoading } = useAppSession();
   const role = resolveSessionRole(session, isSessionLoading, isDesktopRuntime);
@@ -138,7 +150,7 @@ export function Sidebar() {
   );
 
   const handleNavigate = useCallback(
-    (href: string, event: MouseEvent<HTMLAnchorElement>) => {
+    (href: TopLevelRoutePath, event: MouseEvent<HTMLAnchorElement>) => {
       if (
         event.defaultPrevented ||
         event.button !== 0 ||
@@ -150,16 +162,32 @@ export function Sidebar() {
         return;
       }
 
-      if (href === currentShellPath) {
-        event.preventDefault();
-        return;
-      }
-
       event.preventDefault();
-      navigateShellPath(href);
+      onGoToContent(href);
     },
-    [currentShellPath, navigateShellPath],
+    [onGoToContent],
   );
+
+  const dismissDrawer = () => {
+    setSidebarOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleDrawerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dismissDrawer();
+    } else if (event.key === "Tab") {
+      if (event.shiftKey && event.target === brandRef.current) {
+        event.preventDefault();
+        toggleRef.current?.focus();
+      } else if (!event.shiftKey && event.target === toggleRef.current) {
+        event.preventDefault();
+        brandRef.current?.focus();
+      }
+    }
+  };
 
   const renderedItems = useMemo(() => {
     const sections = getAllowedTopLevelRouteSections(routeAccess);
@@ -203,10 +231,18 @@ export function Sidebar() {
     });
   }, [currentShellPath, handleNavigate, isSidebarOpen, routeAccess, t]);
 
+  useLayoutEffect(() => {
+    if (!drawerOpen) return;
+    const active = navScrollRef.current?.querySelector<HTMLAnchorElement>('[aria-current="page"]');
+    (active ?? toggleRef.current)?.focus();
+  }, [drawerOpen]);
+
   useEffect(() => {
-    navScrollRef.current
-      ?.querySelector('[aria-current="page"]')
-      ?.scrollIntoView({ block: "nearest" });
+    const nav = navScrollRef.current;
+    const target = nav?.contains(document.activeElement)
+      ? document.activeElement
+      : nav?.querySelector('[aria-current="page"]');
+    target?.scrollIntoView({ block: "nearest" });
   }, [renderedItems]);
 
   return (
@@ -214,9 +250,31 @@ export function Sidebar() {
       data-slot="app-sidebar"
       className={cn(
         "relative z-20 flex shrink-0 flex-col glass-sidebar",
+        drawerOpen ? "z-[42]" : "focus-within:z-40",
         isSidebarOpen ? "w-[220px] xl:w-[248px]" : "w-[60px] xl:w-[72px]"
       )}
+      role={drawerOpen ? "dialog" : undefined}
+      aria-modal={drawerOpen || undefined}
+      aria-label={drawerOpen ? "CodexManager" : undefined}
+      onKeyDown={drawerOpen ? handleDrawerKeyDown : undefined}
     >
+      {drawerOpen ? (
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 left-full w-[calc(100vw-100%)] bg-black/30"
+          onClick={dismissDrawer}
+        />
+      ) : (
+        <Button
+          type="button"
+          className="pointer-events-none absolute left-2 top-2 z-30 max-w-[calc(100vw-1rem)] opacity-0 focus:pointer-events-auto focus:opacity-100"
+          onClick={() => onGoToContent(currentShellPath)}
+        >
+          <span className="truncate">
+            {t("跳至")} {t(getTopLevelRouteLabel(currentShellPath, routeAccess))}
+          </span>
+        </Button>
+      )}
       <div
         aria-hidden="true"
         data-slot="app-sidebar-motion-edge"
@@ -234,6 +292,7 @@ export function Sidebar() {
         )}
       >
         <Button
+          ref={brandRef}
           type="button"
           variant="ghost"
           onClick={openCodexCliGuide}
@@ -274,7 +333,7 @@ export function Sidebar() {
         data-slot="app-sidebar-scroll"
         className="sidebar-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain py-2"
       >
-        <nav className="px-2.5" aria-label="CodexManager">
+        <nav id="shell-navigation" className="px-2.5" aria-label="CodexManager" onKeyDown={handleNavKeyDown}>
           {renderedItems}
         </nav>
       </div>
@@ -286,6 +345,7 @@ export function Sidebar() {
         )}
       >
         <Button
+          ref={toggleRef}
           variant="ghost"
           size="icon"
           className={cn(
@@ -296,6 +356,8 @@ export function Sidebar() {
           )}
           title={toggleTitle}
           aria-label={toggleTitle}
+          aria-controls="shell-navigation"
+          aria-expanded={isSidebarOpen}
           onClick={toggleSidebar}
         >
           {isSidebarOpen ? (

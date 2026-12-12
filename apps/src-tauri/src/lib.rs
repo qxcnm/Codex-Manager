@@ -96,6 +96,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(desktop_window_state_flags())
+                .with_denylist(&[app_shell::TRAY_PREVIEW_WINDOW_LABEL])
                 .build(),
         )
         .plugin(

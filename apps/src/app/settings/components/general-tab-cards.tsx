@@ -20,7 +20,7 @@ const APP_VERSION = packageInfo.version || "0.0.0";
 export function AboutCodexManagerCard({ t }: { t: (value: string) => string }) {
   return (
     <Card className="glass-card mission-panel shadow-sm">
-      <CardHeader>
+      <CardHeader data-setting-target="about">
         <div className="flex items-center gap-2">
           <Info className="h-4 w-4 text-primary" />
           <CardTitle className="text-base">{t("关于 CodexManager")}</CardTitle>
@@ -61,7 +61,7 @@ export function ServiceListenCard({
 }) {
   return (
     <Card className="glass-card mission-panel shadow-sm">
-      <CardHeader>
+      <CardHeader data-setting-target="serviceListenMode">
         <div className="flex items-center gap-2">
           <Globe className="h-4 w-4 text-primary" />
           <CardTitle className="text-base">{t("服务监听")}</CardTitle>
@@ -158,7 +158,7 @@ export function AccessControlCard({
 
   return (
     <Card className="glass-card mission-panel shadow-sm">
-      <CardHeader>
+      <CardHeader data-setting-target="accessControl">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-primary" />
           <CardTitle className="text-base">{t("访问控制")}</CardTitle>

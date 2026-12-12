@@ -15,4 +15,6 @@ pub(crate) use state::{
     LIGHTWEIGHT_MODE_ON_CLOSE_TO_TRAY, TRAY_AVAILABLE,
 };
 pub(crate) use tray::{refresh_tray_menu_after_usage_update, setup_tray};
-pub(crate) use window::{request_show_main_window, sync_window_ui_mount_state};
+pub(crate) use window::{
+    request_show_main_window, sync_window_ui_mount_state, TRAY_PREVIEW_WINDOW_LABEL,
+};

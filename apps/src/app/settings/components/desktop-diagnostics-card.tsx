@@ -60,7 +60,7 @@ export function DesktopDiagnosticsCard({
 
   return (
     <Card className="glass-card mission-panel shadow-sm">
-      <CardHeader>
+      <CardHeader data-setting-target="diagnostics">
         <div className="flex items-center gap-2">
           <Bug className="h-4 w-4 text-primary" />
           <CardTitle className="text-base">{t("桌面诊断")}</CardTitle>
@@ -79,7 +79,7 @@ export function DesktopDiagnosticsCard({
           </Alert>
         ) : null}
 
-        <div className="flex items-start justify-between gap-4">
+        <div data-setting-target="debug" className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-0.5">
             <Label>{t("Debug 模式")}</Label>
             <p className="text-xs text-muted-foreground">
@@ -105,7 +105,7 @@ export function DesktopDiagnosticsCard({
           </Alert>
         ) : null}
 
-        <div className="flex items-start justify-between gap-4">
+        <div data-setting-target="fileLogs" className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-0.5">
             <Label>{t("本地文件日志")}</Label>
             <p className="text-xs text-muted-foreground">

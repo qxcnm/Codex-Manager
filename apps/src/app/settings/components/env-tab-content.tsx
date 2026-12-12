@@ -91,7 +91,10 @@ export function EnvTabContent({
 
   return (
     <>
-      <div className="flex flex-col gap-3 rounded-xl border border-border/50 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div
+        data-setting-target="environment"
+        className="flex flex-col gap-3 rounded-xl border border-border/50 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
         <div className="space-y-1">
           <h3 className="text-sm font-semibold">{t("环境变量配置")}</h3>
           <p className="text-sm leading-6 text-muted-foreground">
@@ -112,12 +115,13 @@ export function EnvTabContent({
         </Button>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-[300px_1fr]">
-        <Card className="glass-card mission-panel flex h-[500px] flex-col shadow-sm">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[300px_minmax(0,1fr)]">
+        <Card className="glass-card mission-panel flex h-[min(42dvh,320px)] min-w-0 flex-col shadow-sm md:h-[500px]">
           <CardHeader className="pb-3">
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label={t("搜索变量...")}
                 placeholder={t("搜索变量...")}
                 className="h-9 pl-9"
                 value={envSearch}
@@ -134,7 +138,7 @@ export function EnvTabContent({
                   variant="ghost"
                   onClick={() => onSelectEnvKey(item.key)}
                   className={cn(
-                    "h-auto w-full justify-start rounded-md px-3 py-2 text-left text-sm transition-colors",
+                    "h-auto w-full flex-col items-stretch justify-start gap-1 rounded-md px-3 py-2 text-left text-sm transition-colors",
                     selectedEnvKey === item.key
                       ? "bg-primary text-primary-foreground"
                       : "hover:bg-accent",
@@ -166,16 +170,16 @@ export function EnvTabContent({
           </CardContent>
         </Card>
 
-        <Card className="glass-card mission-panel min-h-[500px] shadow-sm">
+        <Card className="glass-card mission-panel min-h-[500px] min-w-0 [overflow-wrap:anywhere] shadow-sm">
           {selectedEnvKey ? (
             <>
-              <CardHeader>
+              <CardHeader data-setting-target="envDetail">
                 <div className="flex flex-col gap-2">
                   <CardTitle className="text-lg">
                     {selectedEnvItem ? t(selectedEnvItem.label) : null}
                   </CardTitle>
                   <div className="flex flex-wrap items-center gap-2">
-                    <code className="w-fit rounded bg-primary/10 px-2 py-0.5 text-xs text-primary">
+                    <code className="w-fit max-w-full break-all rounded bg-primary/10 px-2 py-0.5 text-xs text-primary">
                       {selectedEnvKey}
                     </code>
                     <Badge
@@ -311,7 +315,7 @@ export function EnvTabContent({
                 </FieldGroup>
 
                 <Separator />
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <Button
                     onClick={onSaveEnv}
                     disabled={hasInvalidImageToolModel || isSaving}

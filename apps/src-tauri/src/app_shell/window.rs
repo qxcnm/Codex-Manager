@@ -5,7 +5,7 @@ use tauri::webview::{Color, PageLoadEvent};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::Manager;
 use tauri::{
-    LogicalSize, PhysicalPosition, PhysicalRect, Rect, Size, WebviewUrl, WebviewWindowBuilder,
+    PhysicalPosition, PhysicalRect, PhysicalSize, Rect, WebviewUrl, WebviewWindowBuilder,
 };
 
 use super::state::{APP_EXIT_REQUESTED, KEEP_ALIVE_FOR_LIGHTWEIGHT_CLOSE, KEEP_WINDOW_UI_MOUNTED};
@@ -236,7 +236,6 @@ fn ensure_main_window(app: &tauri::AppHandle) -> Option<MainWindowHandle> {
 
 fn ensure_tray_preview_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
     if let Some(window) = app.get_webview_window(TRAY_PREVIEW_WINDOW_LABEL) {
-        apply_tray_preview_window_size(&window);
         return Some(window);
     }
 
@@ -247,8 +246,6 @@ fn ensure_tray_preview_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWi
     )
     .title("CodexManager")
     .inner_size(TRAY_PREVIEW_WIDTH, TRAY_PREVIEW_HEIGHT)
-    .min_inner_size(TRAY_PREVIEW_WIDTH, TRAY_PREVIEW_HEIGHT)
-    .max_inner_size(TRAY_PREVIEW_WIDTH, TRAY_PREVIEW_HEIGHT)
     .resizable(false)
     .maximizable(false)
     .minimizable(false)
@@ -272,41 +269,14 @@ fn ensure_tray_preview_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWi
     );
 
     match builder.build() {
-        Ok(window) => {
-            apply_tray_preview_window_size(&window);
-            Some(window)
-        }
+        Ok(window) => Some(window),
         Err(err) => {
             if let Some(window) = app.get_webview_window(TRAY_PREVIEW_WINDOW_LABEL) {
-                apply_tray_preview_window_size(&window);
                 return Some(window);
             }
             log::warn!("create tray preview window failed: {}", err);
             None
         }
-    }
-}
-
-fn tray_preview_window_size() -> Size {
-    LogicalSize::new(TRAY_PREVIEW_WIDTH, TRAY_PREVIEW_HEIGHT).into()
-}
-
-fn apply_tray_preview_window_size(window: &tauri::WebviewWindow) {
-    let size = tray_preview_window_size();
-    if let Err(err) = window.set_min_size(None::<Size>) {
-        log::warn!("clear tray preview min size failed: {}", err);
-    }
-    if let Err(err) = window.set_max_size(None::<Size>) {
-        log::warn!("clear tray preview max size failed: {}", err);
-    }
-    if let Err(err) = window.set_size(size) {
-        log::warn!("set tray preview size failed: {}", err);
-    }
-    if let Err(err) = window.set_min_size(Some(size)) {
-        log::warn!("set tray preview min size failed: {}", err);
-    }
-    if let Err(err) = window.set_max_size(Some(size)) {
-        log::warn!("set tray preview max size failed: {}", err);
     }
 }
 
@@ -320,54 +290,69 @@ fn position_tray_preview_window(
         .monitor_from_point(click_position.x, click_position.y)
         .ok()
         .flatten()
+        .or_else(|| window.current_monitor().ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else {
         return;
     };
-    let position =
-        resolve_tray_preview_position(tray_rect, *monitor.work_area(), monitor.scale_factor());
-    if let Err(err) = window.set_position(position) {
+    let bounds =
+        resolve_tray_preview_bounds(tray_rect, *monitor.work_area(), monitor.scale_factor());
+    if let Err(err) = window.set_position(bounds.position) {
         log::warn!("position tray preview window failed: {}", err);
+    }
+    // Moving between monitors can itself change the window's physical size.
+    if window.inner_size().ok() != Some(bounds.size) {
+        if let Err(err) = window.set_size(bounds.size) {
+            log::warn!("resize tray preview window failed: {}", err);
+        }
     }
 }
 
-fn resolve_tray_preview_position(
+fn resolve_tray_preview_bounds(
     tray_rect: Rect,
     work_area: PhysicalRect<i32, u32>,
     scale_factor: f64,
-) -> PhysicalPosition<i32> {
+) -> PhysicalRect<i32, u32> {
     let tray_position = tray_rect.position.to_physical::<f64>(scale_factor);
     let tray_size = tray_rect.size.to_physical::<f64>(scale_factor);
-    let margin = TRAY_PREVIEW_MARGIN * scale_factor;
-    let preview_width = TRAY_PREVIEW_WIDTH * scale_factor;
-    let preview_height = TRAY_PREVIEW_HEIGHT * scale_factor;
+    let fit_axis = |desired: f64, available: u32| {
+        let margin = (TRAY_PREVIEW_MARGIN * scale_factor)
+            .round()
+            .min(f64::from(available.saturating_sub(1) / 2));
+        let size = (desired * scale_factor)
+            .round()
+            .min(f64::from(available) - margin * 2.0)
+            .max(1.0);
+        (margin, size)
+    };
+    let (margin_x, width) = fit_axis(TRAY_PREVIEW_WIDTH, work_area.size.width);
+    let (margin_y, height) = fit_axis(TRAY_PREVIEW_HEIGHT, work_area.size.height);
     let work_x = f64::from(work_area.position.x);
     let work_y = f64::from(work_area.position.y);
-    let work_width = f64::from(work_area.size.width);
-    let work_height = f64::from(work_area.size.height);
-
-    let min_x = work_x + margin;
-    let max_x = (work_x + work_width - preview_width - margin).max(min_x);
+    let min_x = work_x + margin_x;
+    let max_x = (work_x + f64::from(work_area.size.width) - width - margin_x).max(min_x);
     let center_x = tray_position.x + tray_size.width / 2.0;
-    let x = (center_x - preview_width / 2.0).clamp(min_x, max_x);
+    let x = (center_x - width / 2.0).clamp(min_x, max_x);
 
-    let min_y = work_y + margin;
-    let max_y = (work_y + work_height - preview_height - margin).max(min_y);
-    let below_tray_y = tray_position.y + tray_size.height + margin;
-    let above_tray_y = tray_position.y - preview_height - margin;
+    let min_y = work_y + margin_y;
+    let max_y = (work_y + f64::from(work_area.size.height) - height - margin_y).max(min_y);
+    let below_tray_y = tray_position.y + tray_size.height + margin_y;
     let y = if below_tray_y <= max_y {
         below_tray_y
     } else {
-        above_tray_y
+        tray_position.y - height - margin_y
     }
     .clamp(min_y, max_y);
 
-    PhysicalPosition::new(x.round() as i32, y.round() as i32)
+    PhysicalRect {
+        position: PhysicalPosition::new(x.round() as i32, y.round() as i32),
+        size: PhysicalSize::new(width as u32, height as u32),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_tray_preview_position;
+    use super::resolve_tray_preview_bounds;
     use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalRect, PhysicalSize, Rect};
 
     #[test]
@@ -381,7 +366,7 @@ mod tests {
             size: PhysicalSize::new(1440, 876),
         };
 
-        let position = resolve_tray_preview_position(rect, work_area, 1.0);
+        let position = resolve_tray_preview_bounds(rect, work_area, 1.0).position;
 
         assert!(position.x <= 1440 - 360 - 8);
         assert_eq!(position.y, 32);
@@ -398,10 +383,55 @@ mod tests {
             size: PhysicalSize::new(1440, 900),
         };
 
-        let position = resolve_tray_preview_position(rect, work_area, 1.0);
+        let position = resolve_tray_preview_bounds(rect, work_area, 1.0).position;
 
         assert!(position.y < 870);
         assert!(position.y >= 8);
     }
 
+    #[test]
+    fn preview_fits_short_negative_origin_monitor_and_restores_normal_size() {
+        let tray = Rect {
+            position: PhysicalPosition::new(-30, 510).into(),
+            size: PhysicalSize::new(24, 24).into(),
+        };
+        let short = PhysicalRect {
+            position: PhysicalPosition::new(-640, -90),
+            size: PhysicalSize::new(640, 600),
+        };
+        let bounds = resolve_tray_preview_bounds(tray, short, 2.0);
+        assert_eq!(bounds.position, PhysicalPosition::new(-624, -74));
+        assert_eq!(bounds.size, PhysicalSize::new(608, 568));
+
+        let normal = PhysicalRect {
+            position: PhysicalPosition::new(-1920, 0),
+            size: PhysicalSize::new(1920, 1080),
+        };
+        let restored = resolve_tray_preview_bounds(tray, normal, 1.5);
+        assert_eq!(restored.size, PhysicalSize::new(540, 645));
+        assert_eq!(restored.position.x, -552);
+        assert!(restored.position.y >= 12 && restored.position.y + 645 <= 1068);
+    }
+
+    #[test]
+    fn preview_bounds_round_fractional_dpi_and_keep_nonzero_size() {
+        let tray = Rect {
+            position: LogicalPosition::new(0.0, 0.0).into(),
+            size: LogicalSize::new(24.0, 24.0).into(),
+        };
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(0, 0),
+            size: PhysicalSize::new(1000, 800),
+        };
+        let bounds = resolve_tray_preview_bounds(tray, area, 1.25);
+        assert_eq!(bounds.size, PhysicalSize::new(450, 538));
+        assert_eq!(bounds.position, PhysicalPosition::new(10, 40));
+        let tiny = PhysicalRect {
+            size: PhysicalSize::new(1, 1),
+            ..area
+        };
+        let bounds = resolve_tray_preview_bounds(tray, tiny, 2.0);
+        assert_eq!(bounds.position, tiny.position);
+        assert_eq!(bounds.size, tiny.size);
+    }
 }
