@@ -52,7 +52,12 @@ function summaryFixture(scenario: Scenario, start: number, end: number, bucket: 
   };
 }
 
-async function mockUsageRuntime(page: Page, theme: string, scenario: Scenario) {
+async function mockUsageRuntime(
+  page: Page,
+  theme: string,
+  scenario: Scenario,
+  { withPool = false, lowTransparency = false } = {},
+) {
   const queries: { startTs: number; endTs: number; includeSeries: boolean; bucket: number; points: number }[] = [];
   await page.clock.setFixedTime(fixtureTime);
   // Only local assets and these fixtures are allowed; no live service data enters screenshots.
@@ -78,7 +83,7 @@ async function mockUsageRuntime(page: Page, theme: string, scenario: Scenario) {
     } else {
       const results: Record<string, unknown> = {
         "appSettings/get": { serviceAddr: "localhost:48760", theme, appearancePreset: "modern", locale: "zh-CN",
-          lowTransparency: false, codexCliGuideDismissed: true, webAuthMode: "none",
+          lowTransparency, codexCliGuideDismissed: true, webAuthMode: "none",
           accountsAutoRefreshEnabled: false, envOverrides: {}, envOverrideCatalog: [] },
         initialize: { version: "0.7.1", userAgent: "codex_cli_rs/fixture", codexHome: "C:/UsageFixture/.codex",
           platformFamily: "windows", platformOs: "windows" },
@@ -89,7 +94,11 @@ async function mockUsageRuntime(page: Page, theme: string, scenario: Scenario) {
         "codexProfile/get": { mode: "gateway", managedCatalogActive: true, warnings: [], profileWritable: true },
         "codexProfile/listCandidates": { accounts: [], apiKeys: [] },
         "startup/snapshot": { accounts: [], usageSnapshots: [], apiKeys: [], requestLogs: [],
-          accountSummary: { accountCount: 0, availableCount: 0, lowQuotaCount: 0 },
+          accountSummary: { accountCount: withPool ? 2 : 0, availableCount: withPool ? 2 : 0, lowQuotaCount: 0 },
+          usageAggregateSummary: withPool ? {
+            primaryBucketCount: 2, primaryKnownCount: 2, primaryRemainPercent: 56,
+            secondaryBucketCount: 2, secondaryKnownCount: 2, secondaryRemainPercent: 70.5,
+          } : undefined,
           requestLogTodaySummary: { todayTokens: 0, cachedInputTokens: 0, reasoningOutputTokens: 0, estimatedCost: 0 } },
       };
       result = results[method] ?? {};
@@ -167,10 +176,47 @@ async function screenshot(page: Page, card: Locator, testInfo: TestInfo, name: s
 
 test.use({ locale: "zh-CN", timezoneId: "Asia/Shanghai", deviceScaleFactor: 1 });
 
+test("dashboard keeps the chart in view on laptops and stacks the overview on phones", async ({ page }) => {
+  await mockUsageRuntime(page, "tech", "models", { withPool: true });
+  const card = await openUsage(page, "tech");
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const gateway = page.locator(".dashboard-gateway");
+  const pool = page.locator(".dashboard-pool-remaining");
+  await expect(pool.getByRole("meter", { name: "5小时内" })).toHaveAttribute("aria-valuenow", "56");
+  await expect(pool.getByRole("meter", { name: "7天内" })).toHaveAttribute("aria-valuenow", "70.5");
+  await expect(gateway.locator(".gateway-waves")).toBeVisible();
+  await expect(card.locator(".recharts-brush")).toBeVisible();
+  await expect(card.locator('[data-slot="chart"]')).toBeInViewport({ ratio: 1 });
+  const left = (await gateway.boundingBox())!;
+  const right = (await pool.boundingBox())!;
+  expect(left.x + left.width).toBeLessThan(right.x);
+  expect(left.y).toBeCloseTo(right.y);
+  expect(left.height).toBeCloseTo(right.height);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const top = (await gateway.boundingBox())!;
+  const bottom = (await pool.boundingBox())!;
+  expect(top.y + top.height).toBeLessThan(bottom.y);
+  expect(top.x).toBeCloseTo(bottom.x);
+  expect(top.width).toBeCloseTo(bottom.width);
+  expect(await page.locator("main").evaluate((main) => main.scrollWidth - main.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("low transparency shows gateway status on a solid surface without waves", async ({ page }) => {
+  await mockUsageRuntime(page, "tech", "models", { lowTransparency: true });
+  await openUsage(page, "tech");
+  const surface = page.locator(".gateway-surface");
+  await expect(surface.getByRole("heading")).toBeVisible();
+  await expect(surface).toHaveCSS("background-image", "none");
+  await expect(surface.locator(".gateway-waves")).toBeHidden();
+});
+
 for (const theme of ["grape", "dark-one"]) {
   test(`empty hourly usage stays compact: ${theme}`, async ({ page }, testInfo) => {
     const queries = await mockUsageRuntime(page, theme, "empty");
     const card = await openUsage(page, theme);
+    await expect(page.locator(".pool-gauge")).toHaveText(["--", "--"]);
+    await expect(page.locator(".dashboard-pool-remaining").getByRole("meter")).toHaveCount(0);
     const empty = card.locator('[data-slot="usage-chart-empty"]');
     await expect(empty.getByText("所选区间暂无请求", { exact: true })).toBeVisible();
     expect(queries).toEqual([{

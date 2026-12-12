@@ -90,15 +90,14 @@ const NavItem = memo(({
     aria-label={itemName}
     title={itemName}
     className={cn(
-      "group/nav relative flex min-h-8 items-center gap-3 overflow-hidden rounded-md px-3 py-1 text-sm font-medium transition-colors hover:bg-primary/6 hover:text-foreground xl:min-h-9",
+      "group/nav relative flex min-h-8 items-center gap-3 overflow-hidden rounded-lg px-3 py-1 text-sm font-medium transition-colors hover:bg-primary/6 hover:text-foreground xl:min-h-9",
       "focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary",
       !isSidebarOpen && "justify-center px-0",
       isActive
-        ? "bg-primary/10 text-primary hover:text-primary"
+        ? "bg-primary text-primary-foreground focus-visible:outline-primary-foreground"
         : "text-foreground/75",
     )}
   >
-    {isActive ? <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary" /> : null}
     <item.icon className="size-[18px] shrink-0" />
     {isSidebarOpen && (
       <span className="min-w-0 truncate">{itemName}</span>
@@ -205,11 +204,11 @@ export function Sidebar({ drawerOpen, onGoToContent }: {
           key={section.id}
           className={cn(
             "grid gap-0.5",
-            showGroups && index > 0 && "mt-1.5 border-t border-border/60 pt-1.5",
+            showGroups && index > 0 && (isSidebarOpen ? "mt-3" : "mt-1.5 border-t border-border/60 pt-1.5"),
           )}
         >
           {showGroups && isSidebarOpen && items.length > 1 ? (
-            <div className="px-3 text-[11px] font-semibold text-muted-foreground">
+            <div className="px-3 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground">
               {t(section.label)}
             </div>
           ) : null}
@@ -251,7 +250,7 @@ export function Sidebar({ drawerOpen, onGoToContent }: {
       className={cn(
         "relative z-20 flex shrink-0 flex-col glass-sidebar",
         drawerOpen ? "z-[42]" : "focus-within:z-40",
-        isSidebarOpen ? "w-[220px] xl:w-[248px]" : "w-[60px] xl:w-[72px]"
+        isSidebarOpen ? "w-(--sidebar-width)" : "w-(--sidebar-rail-width)"
       )}
       role={drawerOpen ? "dialog" : undefined}
       aria-modal={drawerOpen || undefined}
@@ -281,14 +280,14 @@ export function Sidebar({ drawerOpen, onGoToContent }: {
         className={cn(
           "pointer-events-none absolute inset-y-0 left-0 z-20 w-px bg-border/70 transition-transform duration-300 ease-out will-change-transform motion-reduce:transition-none",
           isSidebarOpen
-            ? "translate-x-[calc(220px-1px)] xl:translate-x-[calc(248px-1px)]"
-            : "translate-x-[calc(60px-1px)] xl:translate-x-[calc(72px-1px)]",
+            ? "translate-x-[calc(var(--sidebar-width)-1px)]"
+            : "translate-x-[calc(var(--sidebar-rail-width)-1px)]",
         )}
       />
       <div
         className={cn(
           "flex h-[var(--shell-header-height)] shrink-0 items-center border-b border-border/55",
-          isSidebarOpen ? "px-3.5" : "px-2 xl:px-2.5"
+          isSidebarOpen ? "px-2.5" : "px-2"
         )}
       >
         <Button
@@ -303,7 +302,7 @@ export function Sidebar({ drawerOpen, onGoToContent }: {
             isSidebarOpen ? "justify-start px-2 text-left" : "justify-center px-0"
           )}
         >
-          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-primary/20 bg-card text-primary">
+          <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-card text-primary">
             {logoFailed ? (
               <span className="text-sm font-bold">CM</span>
             ) : (
@@ -318,12 +317,9 @@ export function Sidebar({ drawerOpen, onGoToContent }: {
             )}
           </div>
           {isSidebarOpen && (
-            <div className="flex flex-col overflow-hidden animate-in fade-in slide-in-from-left-1 duration-200 motion-reduce:animate-none">
-              <span className="truncate text-sm font-semibold text-foreground">CodexManager</span>
-              <span className="truncate text-xs text-muted-foreground">
-                {t("账号池 · 路由管理")}
-              </span>
-            </div>
+            <span className="truncate text-base font-semibold tracking-tight text-foreground animate-in fade-in duration-200 motion-reduce:animate-none">
+              CodexManager
+            </span>
           )}
         </Button>
       </div>
@@ -333,7 +329,7 @@ export function Sidebar({ drawerOpen, onGoToContent }: {
         data-slot="app-sidebar-scroll"
         className="sidebar-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain py-2"
       >
-        <nav id="shell-navigation" className="px-2.5" aria-label="CodexManager" onKeyDown={handleNavKeyDown}>
+        <nav id="shell-navigation" className={isSidebarOpen ? "px-2.5" : "px-1.5"} aria-label="CodexManager" onKeyDown={handleNavKeyDown}>
           {renderedItems}
         </nav>
       </div>

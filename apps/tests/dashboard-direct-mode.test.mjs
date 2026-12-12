@@ -26,7 +26,8 @@ test("账号直连模式保留网关统计并明确数据口径", async () => {
     /本机 Codex 的直连请求不会经过网关；下方仍展示 CodexManager 已记录的网关流量。/,
   );
   assert.match(gatewayStatusSource, /const actionHref = "\/logs"/);
-  assert.match(gatewayStatusSource, /connected\s*\? "border-emerald-500 text-emerald-600"/);
+  assert.match(gatewayStatusSource, /connected \? "is-connected" : "is-waiting"/);
+  assert.match(gatewayStatusSource, /connected \? <Activity \/> : <AlertTriangle \/>/);
   assert.doesNotMatch(source, /当前活跃账号/);
   assert.doesNotMatch(source, /智能推荐/);
 });

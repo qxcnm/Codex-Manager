@@ -9,8 +9,10 @@ import {
 import {
   Activity,
   AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   BarChart3,
+  Database,
   KeyRound,
   LineChart,
   Plus,
@@ -688,13 +690,13 @@ function AdminUsageAnalyticsCard({
   return (
     <Card
       id="admin-usage-analytics"
-      className="usage-analytics-card dashboard-analytics-card dashboard-primary-panel glass-card mission-panel scroll-mt-4 overflow-hidden shadow-sm"
+      className="usage-analytics-card dashboard-analytics-card dashboard-primary-panel glass-card scroll-mt-4 rounded-xl"
     >
       <CardHeader className="flex flex-col gap-2">
         <div className="usage-analytics-header flex w-full flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <LineChart className="h-4 w-4 text-primary" />
+              <LineChart className="size-[18px] text-primary" />
               {t("管理员用量分析")}
             </CardTitle>
             <span className="text-xs text-muted-foreground">
@@ -768,24 +770,24 @@ function AdminUsageAnalyticsCard({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <dl className="usage-summary-grid">
-          <div>
-            <dt>{rangeBadgeLabel} · Token</dt>
+          <div data-tone="primary">
+            <dt><Zap aria-hidden="true" />{rangeBadgeLabel} · Token</dt>
             <dd className="usage-summary-value">{rangeUsage.totalTokens === 0 ? "0" : formatCompactTokenAmount(rangeUsage.totalTokens)}</dd>
             <dd className="usage-summary-detail">{formatUsd(rangeUsage.estimatedCostUsd)}</dd>
           </div>
-          <div>
-            <dt>{isTodayOnlyRange ? t("今日请求") : t("区间请求")}</dt>
+          <div data-tone="emerald">
+            <dt><Activity aria-hidden="true" />{isTodayOnlyRange ? t("今日请求") : t("区间请求")}</dt>
             <dd className="usage-summary-value">{rangeUsage.requestCount.toLocaleString(intlLocaleFromAppLocale(locale))}</dd>
             <dd className="usage-summary-detail">{t("成功")} {rangeUsage.successCount.toLocaleString(intlLocaleFromAppLocale(locale))}</dd>
           </div>
-          <div>
-            <dt>{isTodayOnlyRange ? t("输入 / 输出") : t("区间输入 / 输出")}</dt>
+          <div data-tone="violet">
+            <dt><ArrowLeftRight aria-hidden="true" />{isTodayOnlyRange ? t("输入 / 输出") : t("区间输入 / 输出")}</dt>
             <dd className="usage-summary-value usage-summary-pair">
               {formatCompactTokenAmount(rangeUsage.inputTokens - rangeUsage.cachedInputTokens)} / {formatCompactTokenAmount(rangeUsage.outputTokens)}
             </dd>
           </div>
-          <div>
-            <dt>{isTodayOnlyRange ? t("缓存 / 推理") : t("区间缓存 / 推理")}</dt>
+          <div data-tone="amber">
+            <dt><Database aria-hidden="true" />{isTodayOnlyRange ? t("缓存 / 推理") : t("区间缓存 / 推理")}</dt>
             <dd className="usage-summary-value usage-summary-pair">
               {formatCompactTokenAmount(rangeUsage.cachedInputTokens)} / {formatCompactTokenAmount(rangeUsage.reasoningOutputTokens)}
             </dd>
@@ -901,33 +903,35 @@ function AdminDashboard() {
     })();
 
   return (
-    <div className="space-y-2 animate-in fade-in duration-500">
-      <DashboardGatewayStatus
-        connected={isServiceReady}
-        directMode={isDirectAccountMode}
-        stats={{
-          total: stats.total,
-          available: stats.available,
-          unavailable: stats.unavailable,
-          todayTokens: adminUsageSummary?.todayUsage.totalTokens ?? stats.todayTokens,
-          cachedTokens:
-            adminUsageSummary?.todayUsage.cachedInputTokens ?? stats.cachedTokens,
-          reasoningTokens:
-            adminUsageSummary?.todayUsage.reasoningOutputTokens ?? stats.reasoningTokens,
-          todayCost: adminUsageSummary?.todayUsage.estimatedCostUsd ?? stats.todayCost,
-        }}
-        isLoading={isLoading}
-      />
+    <div className="@container/overview mx-auto max-w-[1680px] space-y-3 animate-in fade-in duration-300">
+      <div className="dashboard-overview grid gap-3 @min-[824px]/overview:grid-cols-[minmax(0,2fr)_minmax(272px,1fr)]">
+        <DashboardGatewayStatus
+          connected={isServiceReady}
+          directMode={isDirectAccountMode}
+          stats={{
+            total: stats.total,
+            available: stats.available,
+            unavailable: stats.unavailable,
+            todayTokens: adminUsageSummary?.todayUsage.totalTokens ?? stats.todayTokens,
+            cachedTokens:
+              adminUsageSummary?.todayUsage.cachedInputTokens ?? stats.cachedTokens,
+            reasoningTokens:
+              adminUsageSummary?.todayUsage.reasoningOutputTokens ?? stats.reasoningTokens,
+            todayCost: adminUsageSummary?.todayUsage.estimatedCostUsd ?? stats.todayCost,
+          }}
+          isLoading={isLoading}
+        />
 
-      <DashboardPoolRemaining
-        primary={stats.poolRemain.primary}
-        secondary={stats.poolRemain.secondary}
-        primaryKnownCount={stats.poolRemain.primaryKnownCount}
-        primaryBucketCount={stats.poolRemain.primaryBucketCount}
-        secondaryKnownCount={stats.poolRemain.secondaryKnownCount}
-        secondaryBucketCount={stats.poolRemain.secondaryBucketCount}
-        isLoading={isLoading}
-      />
+        <DashboardPoolRemaining
+          primary={stats.poolRemain.primary}
+          secondary={stats.poolRemain.secondary}
+          primaryKnownCount={stats.poolRemain.primaryKnownCount}
+          primaryBucketCount={stats.poolRemain.primaryBucketCount}
+          secondaryKnownCount={stats.poolRemain.secondaryKnownCount}
+          secondaryBucketCount={stats.poolRemain.secondaryBucketCount}
+          isLoading={isLoading}
+        />
+      </div>
 
       <AdminUsageAnalyticsCard
         summary={adminUsageSummary}

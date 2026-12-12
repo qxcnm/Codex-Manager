@@ -13,13 +13,15 @@ test("sidebar collapse avoids transitions that continuously reflow the active pa
 
   assert.match(
     source,
-    /isSidebarOpen \? "w-\[220px\] xl:w-\[248px\]" : "w-\[60px\] xl:w-\[72px\]"/,
+    /isSidebarOpen \? "w-\(--sidebar-width\)" : "w-\(--sidebar-rail-width\)"/,
   );
   assert.match(
     source,
     /data-slot="app-sidebar"[\s\S]{0,220}flex shrink-0 flex-col glass-sidebar/,
   );
   assert.doesNotMatch(source, /transition-\[width\]/);
+  assert.ok(source.includes("translate-x-[calc(var(--sidebar-width)-1px)]"));
+  assert.ok(source.includes("translate-x-[calc(var(--sidebar-rail-width)-1px)]"));
   assert.doesNotMatch(source, /transition-all/);
   assert.doesNotMatch(source, /transition-\[clip-path\]/);
   assert.doesNotMatch(source, /will-change:clip-path/);
@@ -37,6 +39,7 @@ test("main content exposes a stable layout target for sidebar regression checks"
   );
 
   assert.match(source, /data-slot="app-main-column"/);
+  assert.match(source, /drawerOpen \? "flex w-\(--sidebar-rail-width\) shrink-0"/);
   assert.match(source, /data-command-center="true"/);
   assert.doesNotMatch(source, /data-command-center=\{currentShellPath ===/);
 });
@@ -65,6 +68,8 @@ test("command center shell follows every configured theme", async () => {
     source.indexOf(".console-panel"),
   );
 
+  assert.match(source, /--sidebar-width: \d+px;/);
+  assert.match(source, /--sidebar-rail-width: \d+px;/);
   assert.match(commandCenterStyles, /--command-center-accent: var\(--primary\)/);
   assert.match(commandCenterStyles, /rgb\(var\(--primary-rgb\) \/ 0\.085\)/);
   assert.match(commandCenterStyles, /background: var\(--console-sidebar\)/);
@@ -196,6 +201,6 @@ test("page fallback stays aligned with both sidebar widths", async () => {
 
   assert.match(
     source,
-    /isSidebarOpen \? "left-\[220px\] xl:left-\[248px\]" : "left-\[60px\] xl:left-\[72px\]"/,
+    /isSidebarOpen \? "left-\(--sidebar-width\)" : "left-\(--sidebar-rail-width\)"/,
   );
 });
