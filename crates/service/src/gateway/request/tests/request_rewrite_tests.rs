@@ -472,6 +472,26 @@ fn responses_maps_client_ultra_to_upstream_max_without_an_api_key_override() {
 }
 
 #[test]
+fn responses_preserves_codex_persistent_wire_effort_unless_overridden() {
+    let body = json!({
+        "model": "gpt-6.3-astra",
+        "reasoning": { "effort": "disabled" },
+        "input": "work on the task"
+    });
+    for (key_effort, expected) in [(None, "disabled"), (Some("high"), "high")] {
+        let out = apply_request_overrides(
+            "/v1/responses",
+            serde_json::to_vec(&body).unwrap(),
+            None,
+            key_effort,
+            None,
+        );
+        let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(value["reasoning"]["effort"], expected);
+    }
+}
+
+#[test]
 fn chat_completions_maps_client_ultra_to_upstream_max() {
     let body = json!({
         "model": "gpt-5.6-terra",

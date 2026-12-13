@@ -904,8 +904,8 @@ export const EN_MESSAGES: MessageCatalog = {
   "最大 (max)": "Maximum (max)",
   "会覆盖请求里的 reasoning effort。":
     "Overrides the reasoning effort inside the request.",
-  "会覆盖请求里的 reasoning effort。Ultra 由 Codex 客户端负责编排，网关覆盖最多设置为 max。":
-    "Overrides the request reasoning effort. Ultra is orchestrated by the Codex client; gateway overrides are limited to max.",
+  "网关最多可覆盖到 max。Ultra 和持续（persistent）由 Codex 客户端控制，请选择“跟随请求”。":
+    "Gateway overrides stop at max. Select “Follow request” to let the Codex client control Ultra and Persistent.",
   "标准 (Standard)": "Standard",
   "快速 (Fast)": "Fast",
   "超快 (Ultrafast)": "Ultrafast",

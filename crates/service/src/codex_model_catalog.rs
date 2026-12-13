@@ -817,6 +817,11 @@ mod tests {
                 Some("medium"),
             ),
             ("plain-upstream", Vec::new(), None),
+            (
+                "gpt-6.3-astra",
+                vec!["ultra", "persistent"],
+                Some("persistent"),
+            ),
         ]
         .into_iter()
         .map(|(slug, efforts, default)| ManagedModelV2Upsert {
@@ -869,11 +874,18 @@ mod tests {
             .expect("generate managed catalog");
         let (selected_content, selected_slugs) = selected_managed_model_catalog_content_async(
             &storage,
-            vec!["deepseek-flash".to_string(), "plain-upstream".to_string()],
+            vec![
+                "deepseek-flash".to_string(),
+                "plain-upstream".to_string(),
+                "gpt-6.3-astra".to_string(),
+            ],
         )
         .await
         .expect("generate selected catalog");
-        assert_eq!(selected_slugs, ["deepseek-flash", "plain-upstream"]);
+        assert_eq!(
+            selected_slugs,
+            ["deepseek-flash", "gpt-6.3-astra", "plain-upstream"]
+        );
 
         for content in [full_content, selected_content] {
             let catalog: Value = serde_json::from_str(&content).expect("parse generated catalog");
@@ -900,6 +912,18 @@ mod tests {
                 serde_json::json!([])
             );
             assert!(unsupported["default_reasoning_level"].is_null());
+            let astra = models
+                .iter()
+                .find(|model| model["slug"] == "gpt-6.3-astra")
+                .unwrap();
+            assert_eq!(astra["default_reasoning_level"], "persistent");
+            assert_eq!(
+                astra["supported_reasoning_levels"],
+                serde_json::json!([
+                    {"effort": "ultra", "description": ""},
+                    {"effort": "persistent", "description": ""}
+                ])
+            );
         }
 
         drop(storage);
