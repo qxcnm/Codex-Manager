@@ -1,10 +1,9 @@
 import type { AppSettings } from "@/types";
-import { APPEARANCE_PRESETS } from "@/lib/appearance";
+import { APPEARANCE_PRESETS, THEMES } from "@/lib/appearance";
 import {
   RESIDENCY_REQUIREMENT_LABELS,
   ROUTE_STRATEGY_LABELS,
   SERVICE_LISTEN_MODE_LABELS,
-  THEMES,
   WORKER_PRESETS,
   type SettingsTab,
 } from "./settings-page-helpers";

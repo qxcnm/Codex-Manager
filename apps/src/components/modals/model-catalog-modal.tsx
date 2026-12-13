@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 
+import { ModelImageInput } from "@/components/models/model-image-input";
 import { OrderControls } from "@/components/models/order-controls";
 import { RoutePolicySelect } from "@/components/models/route-policy-select";
 import { modelRoutePolicy } from "@/lib/model-route-policy";
@@ -797,13 +798,13 @@ export function ModelCatalogModal({
                 ) : null}
               </div>
 
-              {resolved ? (
-                <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="model-resolved-capabilities">
-                  <span>{t("能力识别来源")}：{capabilitySourceLabel(resolved.source)}{resolved.matchedSlug ? ` (${resolved.matchedSlug})` : ""}</span>
-                  <span>{t("输入类型")}：{resolved.inputModalities.join(", ") || t("未指定")}</span>
-                  <span>{t("推理来源")}：{capabilitySourceLabel(resolved.reasoningSource)}</span>
-                </div>
-              ) : null}
+              <ModelImageInput
+                capabilities={capabilities}
+                resolved={resolved}
+                sourceLabel={capabilitySourceLabel}
+                disabled={isSaving}
+                onChange={updateCapabilitiesJson}
+              />
 
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(180px,240px)]">
                 <div className="space-y-2">

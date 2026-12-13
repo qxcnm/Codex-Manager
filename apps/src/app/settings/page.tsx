@@ -62,14 +62,13 @@ import {
   Variable,
   LockKeyhole,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/modals/confirm-dialog";
 import { WebPasswordModal } from "@/components/modals/web-password-modal";
 import { useI18n } from "@/lib/i18n/provider";
 import { AppearanceTabContent } from "@/app/settings/components/appearance-tab-content";
 import { EnvTabContent } from "@/app/settings/components/env-tab-content";
 import { GatewayTabContent } from "@/app/settings/components/gateway-tab-content";
-import { ThemePreviewSwatch } from "@/app/settings/components/theme-preview-swatch";
+import { ThemeGallery } from "@/app/settings/components/theme-gallery";
 import {
   AboutCodexManagerCard,
   AccessControlCard,
@@ -88,7 +87,6 @@ import {
   ENV_RISK_LABELS,
   SETTINGS_ACTIVE_TAB_KEY,
   SETTINGS_TABS,
-  THEMES,
   WORKER_PRESET_KEYS,
   WORKER_PRESETS,
   buildReleaseUrl,
@@ -246,34 +244,8 @@ import {
           </div>
           <CardDescription>{t("这些偏好只影响当前浏览器会话")}</CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {THEMES.map((item) => {
-              const isActive = theme === item.id;
-              return (
-                <Button
-                  key={item.id}
-                  type="button"
-                  variant="outline"
-                  onClick={() => setTheme(item.id)}
-                  className={cn(
-                    "flex h-auto items-center justify-start gap-3 rounded-lg border border-border/60 bg-background/55 p-3 text-left transition-colors hover:border-primary/25 hover:bg-accent/30",
-                    isActive ? "border-primary/45 bg-primary/10 ring-1 ring-primary/20" : "",
-                  )}
-                  aria-pressed={isActive}
-                >
-                  <ThemePreviewSwatch
-                    id={item.id}
-                    color={item.color}
-                    className="h-9 w-12"
-                  />
-                  <span className={cn("min-w-0 truncate text-sm font-medium", isActive ? "text-primary" : "text-foreground")}>
-                    {t(item.name)}
-                  </span>
-                </Button>
-              );
-            })}
-          </div>
+        <CardContent className="theme-gallery-panel">
+          <ThemeGallery theme={theme} t={t} onThemeChange={setTheme} />
         </CardContent>
       </Card>
     </div>
@@ -296,12 +268,14 @@ function AdminSettingsPage() {
   } = useRuntimeCapabilities();
   const isPageActive = useDesktopPageActive("/settings/");
   const settingsRoot = useRef<HTMLDivElement>(null);
+  const openAppearance = useAppStore((state) => state.openAppearance);
   const isSnapshotQueryEnabled = useDeferredDesktopActivation(
     canAccessManagementRpc,
   );
   const lastSyncedSnapshotThemeRef = useRef<string | null>(null);
   const lastSyncedAppearancePresetRef = useRef<string | null>(null);
   const manualUpdateCheckPendingRef = useRef(false);
+  const appearanceTrigger = useRef<HTMLButtonElement>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>(
     readInitialSettingsTab,
   );
@@ -575,6 +549,18 @@ function AdminSettingsPage() {
     lastSyncedAppearancePresetRef.current = nextPreset;
     applyAppearancePreset(nextPreset);
   }, [snapshot]);
+
+  // The shell keeps visited pages mounted. Consume the shortcut once, even on a repeat visit.
+  useEffect(() => {
+    if (!openAppearance || !isPageActive || !snapshot) return;
+    const frame = window.requestAnimationFrame(() => {
+      setActiveTab("appearance");
+      useAppStore.setState({ openAppearance: false });
+      appearanceTrigger.current?.focus({ preventScroll: true });
+      settingsRoot.current?.scrollIntoView({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isPageActive, openAppearance, snapshot]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1411,7 +1397,7 @@ function AdminSettingsPage() {
           <TabsTrigger value="general" className="h-10 shrink-0 px-3">
             <SettingsIcon className="h-4 w-4" /> {t("通用")}
           </TabsTrigger>
-          <TabsTrigger value="appearance" className="h-10 shrink-0 px-3">
+          <TabsTrigger ref={appearanceTrigger} value="appearance" className="h-10 shrink-0 px-3">
             <Palette className="h-4 w-4" /> {t("外观")}
           </TabsTrigger>
           <TabsTrigger value="gateway" className="h-10 shrink-0 px-3">

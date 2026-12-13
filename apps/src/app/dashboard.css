@@ -5,32 +5,101 @@
 }
 
 .gateway-surface {
-  --gateway-rule: rgb(255 255 255 / 0.2);
+  --gateway-rule: rgb(255 255 255 / 0.22);
+  --chip-base: #27378b;
+  --chip-ink: #e4f5ff;
+  --chip-accent: #64f5dc;
   position: relative;
   isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.875rem 1.125rem;
+  gap: 0.75rem;
   color: white;
   background:
     radial-gradient(ellipse at 95% 0%, rgb(var(--primary-rgb) / 0.48), transparent 65%),
-    linear-gradient(115deg, #131e3b, color-mix(in srgb, var(--primary) 50%, #182347));
+    linear-gradient(115deg, #131e3b, color-mix(in srgb, var(--primary) 45%, #182347));
 }
 
-.gateway-waves {
+:where([data-theme='tech']) .gateway-surface {
+  background: radial-gradient(ellipse at 86% -40%, #778ffa, transparent 64%), linear-gradient(108deg, #242f70 0%, #394ac2 76%, #4553cc);
+}
+:where([data-theme='cyberpunk']) .gateway-surface {
+  --chip-base: #321434;
+  --chip-ink: #ff62b9;
+  --chip-accent: var(--primary);
+  background: repeating-linear-gradient(120deg, transparent 0 17px, #ff62b910 17px 18px), linear-gradient(108deg, #211932, #451c45);
+}
+:where([data-theme='orbit']) .gateway-surface {
+  --chip-base: #0a2238;
+  --chip-ink: var(--primary);
+  --chip-accent: #84ffe0;
+  background: radial-gradient(ellipse at 85% 0, #145273, transparent 62%), linear-gradient(110deg, #0c2135, #0f344c);
+}
+:where([data-theme='paper']) .gateway-surface {
+  --chip-base: #833d2a;
+  --chip-ink: #ffeed5;
+  --chip-accent: #ffce97;
+  background: linear-gradient(115deg, #733321, #a4492e);
+}
+
+:where([data-theme='graphite']) .gateway-surface {
+  --chip-base: #3c3324;
+  --chip-ink: #ffe4b8;
+  --chip-accent: var(--primary);
+  background: linear-gradient(112deg, #252424 12%, #39322a 68%, #52432f);
+}
+:where([data-theme='grove']) .gateway-surface {
+  --chip-base: #184839;
+  --chip-ink: #def8cf;
+  --chip-accent: #bce599;
+  background: radial-gradient(ellipse at 93% -10%, #477b58, transparent 60%), linear-gradient(112deg, #123f38, #19634d);
+}
+:where([data-theme='iris']) .gateway-surface {
+  --chip-base: #462894;
+  --chip-ink: #f7d6ff;
+  --chip-accent: #8dfbfe;
+  background: radial-gradient(ellipse at 90% 0, #9352bc, transparent 54%), linear-gradient(115deg, #362580, #5441c6 73%, #355bb0);
+}
+:where([data-theme='mono']) .gateway-surface {
+  --chip-base: #161616;
+  --chip-ink: #fff;
+  --chip-accent: #d4d4d4;
+  background: radial-gradient(#ffffff15 0.8px, transparent 1px) 0 0 / 8px 8px, #171717;
+}
+
+.gateway-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+  min-height: 2.5rem;
+}
+
+.gateway-illustration {
+  display: none;
   position: absolute;
   z-index: -1;
-  top: 0;
-  right: 0;
-  width: 66%;
-  height: min(100%, 11rem);
-  fill: none;
-  stroke: rgb(255 255 255 / 0.19);
-  mask-image: linear-gradient(105deg, transparent, black 82%);
+  inset: 0 0 auto auto;
+  width: min(39%, 16.5rem);
+  height: 4.75rem;
   pointer-events: none;
 }
+.gateway-illustration .gateway-motif { display: none; }
+[data-theme='orbit'] .gateway-orbit,
+[data-theme='grove'] .gateway-leaves,
+[data-theme='graphite'] .gateway-dial,
+[data-theme='iris'] .gateway-ribbons { display: block; }
+:is([data-theme='grove'], [data-theme='iris']) .gateway-wiring { display: none; }
 
 .gateway-caption { color: rgb(255 255 255 / 0.84); }
 .gateway-warning { color: #ffb4ac; }
 .gateway-pulse.is-connected { color: #6cf5ca; }
 .gateway-pulse.is-waiting { color: #ffda88; }
+:where([data-theme='cyberpunk']) .gateway-pulse.is-connected { color: var(--primary); }
+:where([data-theme='paper']) .gateway-pulse.is-connected { color: #ffe8ac; }
 
 .gateway-pulse {
   display: grid;
@@ -72,6 +141,8 @@
 }
 
 @container gateway (min-width: 510px) {
+  body:not(.low-transparency) .gateway-intro { padding-inline-end: min(36%, 15rem); }
+  .gateway-illustration { display: block; }
   .gateway-metrics { grid-template-columns: 1fr 0.75fr 1.65fr 1fr; }
   .gateway-metrics > :not(:first-child) {
     border-inline-start: 1px solid var(--gateway-rule);
@@ -85,7 +156,7 @@ body.low-transparency .gateway-surface {
   background: var(--card-solid);
 }
 
-body.low-transparency .gateway-waves { display: none; }
+body.low-transparency .gateway-illustration { display: none; }
 body.low-transparency .gateway-caption { color: var(--muted-foreground); }
 body.low-transparency .gateway-warning { color: var(--metric-rose); }
 body.low-transparency .gateway-pulse.is-connected { color: var(--metric-emerald); }
@@ -93,16 +164,23 @@ body.low-transparency .gateway-pulse.is-waiting { color: var(--metric-amber); }
 body.low-transparency .gateway-action { background: var(--card-solid); }
 body.low-transparency .gateway-action:hover { background: var(--muted); }
 
-.pool-gauge {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(100%, 4.75rem);
-  aspect-ratio: 1;
-  color: var(--primary);
+.pool-bucket { --pool-color: var(--primary); }
+.pool-bucket[data-tone='emerald'] { --pool-color: var(--metric-emerald); }
+.pool-gauge { color: var(--pool-color); }
+.pool-track {
+  height: 0.5rem;
+  margin-top: 0.25rem;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--pool-color) 13%, var(--card-solid));
+  mask-image: repeating-linear-gradient(90deg, black 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
 }
-
-.pool-gauge[data-tone='emerald'] { color: var(--neon-green); }
+.pool-track > span {
+  display: block;
+  height: 100%;
+  background: var(--pool-color);
+}
+[data-theme='paper'] .pool-track { mask-image: none; }
 
 .usage-analytics-card {
   container-name: usage-analytics;
@@ -148,6 +226,23 @@ body.low-transparency .gateway-action:hover { background: var(--muted); }
   width: 1rem;
   height: 1rem;
   color: var(--metric-color);
+}
+
+.usage-summary-grid svg.usage-sparkline {
+  width: min(35%, 4.5rem);
+  height: 1rem;
+}
+.usage-token-split {
+  height: 0.375rem;
+  display: flex;
+  margin-block: 0.5rem 0.375rem;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--metric-color) 30%, var(--card-solid));
+}
+.usage-token-split > span { background-color: var(--metric-color); }
+@container usage-analytics (max-width: 760px) {
+  .usage-summary-grid svg.usage-sparkline { display: none; }
 }
 
 .usage-summary-value {

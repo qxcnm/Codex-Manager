@@ -3,7 +3,6 @@ import type { MessageCatalog } from "../types";
 export const EN_DYNAMIC_UI_MESSAGES: MessageCatalog = {
   "· 长周期": " · long window",
   按平台价格规则: "By platform pricing rules",
-  薄荷绿: "Mint green",
   保存来源模型: "Save source model",
   保存模型映射: "Save model mapping",
   本地: "Local",
@@ -41,9 +40,13 @@ export const EN_DYNAMIC_UI_MESSAGES: MessageCatalog = {
     "Service returned an empty response. Startup may be incomplete, the process may have exited, or the port may be occupied.",
   服务已启动: "Service started",
   高风险: "High risk",
-  海湾青: "Ocean cyan",
-  极光青: "Aurora teal",
-  极夜黑: "Polar night",
+  赛博朋克: "Cyberpunk",
+  深蓝科技: "Deep Blue Tech",
+  石墨黑金: "Graphite Gold",
+  青竹庭院: "Bamboo Garden",
+  极光琉璃: "Aurora Glass",
+  极简黑白: "Minimal B&W",
+  暖纸: "Warm Paper",
   简体中文: "Simplified Chinese",
   "控制 compact 请求实际转发到哪个上游路径；默认 /v1/responses/compact，可改成 /v1/chat/completions。":
     "Controls which upstream path compact requests are forwarded to. Default is /v1/responses/compact; it can be changed to /v1/chat/completions.",
@@ -62,10 +65,8 @@ export const EN_DYNAMIC_UI_MESSAGES: MessageCatalog = {
   "连接中断（可能是网络波动或客户端主动取消）":
     "Connection interrupted, possibly due to network instability or client cancellation.",
   令牌刷新轮询: "Token refresh polling",
-  玫瑰粉: "Rose pink",
   模型保存结果为空: "Model save result is empty",
   模型映射保存结果为空: "Model mapping save result is empty",
-  葡萄灰紫: "Grape violet",
   企业蓝: "Enterprise blue",
   请求语义: "Request semantics",
   请输入端口或地址: "Enter a port or address",
@@ -80,19 +81,14 @@ export const EN_DYNAMIC_UI_MESSAGES: MessageCatalog = {
   上游流式空闲超时: "Upstream streaming idle timeout",
   "上游中途断开，未返回具体错误信息":
     "Upstream disconnected before completion without a specific error message.",
-  深邃黑: "Deep black",
-  石板灰: "Slate gray",
   "使用更明显的渐层背景、增强玻璃质感和更强层次感。":
     "Use stronger gradient backgrounds, enhanced glass texture, and clearer depth.",
   "使用更轻的玻璃效果和更简洁的背景表现。":
     "Use lighter glass effects and a simpler background presentation.",
-  事务金: "Business gold",
-  松林绿: "Pine forest green",
   "所选目录中没有可导入的 .json 或 .txt 文件":
     "The selected folder does not contain importable .json or .txt files.",
   同步来源模型: "Sync source models",
   托管状态未知: "Managed status unknown",
-  晚霞橙: "Sunset orange",
   网关保活线程: "Gateway keep-alive worker",
   网络抖动: "Network instability",
   未发现配置: "No configuration found",

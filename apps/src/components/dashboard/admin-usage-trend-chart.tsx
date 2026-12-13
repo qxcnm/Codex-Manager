@@ -468,7 +468,7 @@ export function AdminUsageTrendChart({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="h-8 max-w-[19rem] shrink-0 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground aria-pressed:text-foreground"
+                  className="relative h-8 max-w-[19rem] overflow-hidden shrink-0 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground aria-pressed:text-foreground"
                   style={isSelected ? {
                     backgroundColor: `color-mix(in srgb, ${color} 9%, var(--card-solid))`,
                   } : undefined}
@@ -496,6 +496,11 @@ export function AdminUsageTrendChart({
                       />
                     )}
                   </span>
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-0 h-0.5"
+                    style={{ backgroundColor: color, width: `${Math.min(100, share)}%` }}
+                  />
                   <span className="max-w-32 truncate">{model}</span>
                   <span className="text-[11px] tabular-nums text-muted-foreground">
                     {formatMetric(value)} · {share.toFixed(0)}%

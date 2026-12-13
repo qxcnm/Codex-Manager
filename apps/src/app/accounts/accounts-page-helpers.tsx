@@ -229,7 +229,7 @@ export function QuotaOverviewCell({
   return (
     <Tooltip>
       <TooltipTrigger render={<div />} className="account-pool-quota-trigger block min-w-0 cursor-help">
-        <div className="rounded-md border border-primary/5 bg-accent/10 px-2 py-1.5">
+        <div>
           <div className="account-pool-quota-grid">
             {visibleItems.map((item) => {
               const resetTime = formatTsFromSeconds(
@@ -263,17 +263,17 @@ export function QuotaOverviewCell({
                     value={item.remainPercent ?? 0}
                     trackClassName={
                       item.tone === "blue"
-                        ? "bg-blue-500/20"
+                        ? "bg-primary/20"
                         : item.tone === "amber"
-                          ? "bg-amber-500/20"
-                          : "bg-green-500/20"
+                          ? "bg-(--metric-amber)/20"
+                          : "bg-(--metric-emerald)/20"
                     }
                     indicatorClassName={
                       item.tone === "blue"
-                        ? "bg-blue-500"
+                        ? "bg-primary"
                         : item.tone === "amber"
-                          ? "bg-amber-500"
-                          : "bg-green-500"
+                          ? "bg-(--metric-amber)"
+                          : "bg-(--metric-emerald)"
                     }
                   />
                   <span

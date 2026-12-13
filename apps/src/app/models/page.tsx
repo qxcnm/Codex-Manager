@@ -758,6 +758,9 @@ export default function ModelsPage() {
                           <TableCell>
                             <div className="flex flex-wrap gap-1">
                               <Badge variant={model.origin === "builtin" ? "secondary" : "outline"}>{model.origin === "builtin" ? t("内置") : t("自定义")}</Badge>
+                              {model.resolvedCapabilities?.inputModalities.length === 1 && model.resolvedCapabilities.inputModalities[0] === "text" ? (
+                                <Badge variant="outline">{t("仅文本")}</Badge>
+                              ) : null}
                               {model.visibility === "hide" ? <Badge variant="outline"><EyeOff className="mr-1 h-3 w-3" />{t("隐藏")}</Badge> : null}
                             </div>
                           </TableCell>

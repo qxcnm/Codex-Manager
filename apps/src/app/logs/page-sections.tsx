@@ -148,22 +148,23 @@ export function RequestLogsTabContent({
       <Card className="glass-card mission-panel overflow-hidden gap-0 py-0 shadow-none!">
         <CardContent className="p-0">
           <div className="min-w-0">
-            <div
-              className="space-y-4 p-4 sm:px-5"
-            >
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <div className="text-xs text-muted-foreground">
-                    {t("实时网关观测")}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="text-lg font-semibold tracking-tight">
-                      {t("请求日志")}
+            <div className="space-y-2.5 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <h2 className="text-lg font-semibold tracking-tight">{t("请求日志")}</h2>
+                  <span className="text-xs leading-5 text-muted-foreground">{compactMetaText}</span>
+                  {showSummary && !filtersExpanded ? (
+                    <div className="flex items-center gap-3 text-xs tabular-nums text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="size-1.5 rounded-full bg-(--metric-emerald)" />
+                        {t("2XX 成功")} <b className="text-foreground">{summary.successCount}</b>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="size-1.5 rounded-full bg-(--metric-rose)" />
+                        {t("异常请求")} <b className="text-foreground">{summary.errorCount}</b>
+                      </span>
                     </div>
-                    <span className="text-[11px] leading-5 text-muted-foreground">
-                      {compactMetaText}
-                    </span>
-                  </div>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <Button
@@ -195,7 +196,7 @@ export function RequestLogsTabContent({
                   <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder={t("搜索路径、账号或密钥 ID...")}
-                    className="h-10 rounded-lg border-border/60 bg-background/50 pr-3 pl-10 text-sm shadow-none"
+                    className="h-9 rounded-lg border-border/60 bg-background/50 pr-3 pl-10 text-sm shadow-none"
                     aria-label={t("搜索路径、账号或密钥 ID...")}
                     value={search}
                     onChange={(event) => onSearchChange(event.target.value)}
@@ -365,7 +366,7 @@ export function RequestLogsTabContent({
                       : t("状态码 200-299")
                   }
                   icon={CheckCircle2}
-                  toneClass="bg-green-500/12 text-green-500"
+                  toneClass="bg-(--metric-emerald)/12 text-(--metric-emerald)"
                 />
                 <SummaryCard
                   title={t("异常请求")}
@@ -376,7 +377,7 @@ export function RequestLogsTabContent({
                       : t("4xx / 5xx 或显式错误")
                   }
                   icon={AlertTriangle}
-                  toneClass="bg-red-500/12 text-red-500"
+                  toneClass="bg-(--metric-rose)/12 text-(--metric-rose)"
                 />
                 <SummaryCard
                   title={t("累计Token")}
@@ -387,7 +388,7 @@ export function RequestLogsTabContent({
                       : t("当前筛选结果中的总Token")
                   }
                   icon={Database}
-                  toneClass="bg-amber-500/12 text-amber-500"
+                  toneClass="bg-(--metric-amber)/12 text-(--metric-amber)"
                 />
               </div>
             ) : null}
@@ -396,13 +397,13 @@ export function RequestLogsTabContent({
       </Card>
 
       <Card className="glass-card mission-panel overflow-hidden gap-0 py-0 shadow-none!">
-        <CardHeader className="flex min-h-1 items-center border-b border-border/40 bg-[var(--table-section-bg)] py-3">
+        <CardHeader className="flex min-h-1 items-center border-b border-border/40 bg-[var(--table-section-bg)] py-2!">
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <CardTitle className="text-[15px] font-semibold">
                 {view === "timeline" ? t("请求时间线") : t("请求明细")}
               </CardTitle>
-              <div className="mt-1 text-xs leading-5 text-muted-foreground">
+              <div className="text-xs leading-5 text-muted-foreground">
                 {matchCount}
               </div>
             </div>

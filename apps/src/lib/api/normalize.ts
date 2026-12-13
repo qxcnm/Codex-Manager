@@ -1,6 +1,7 @@
 "use client";
 
 import { normalizeAccountProxySummaryFields } from "./account-proxy-normalize";
+import { normalizeTheme } from "@/lib/appearance";
 import { normalizeBpsSummary } from "@/lib/account-bps";
 
 import {
@@ -2014,7 +2015,7 @@ export function normalizeAppSettings(payload: unknown): AppSettings {
     envOverrideUnsupportedKeys: asArray(source.envOverrideUnsupportedKeys).map((item) =>
       asString(item)
     ),
-    theme: asString(source.theme) || "tech",
+    theme: normalizeTheme(asString(source.theme)),
     appearancePreset: asString(source.appearancePreset) || "classic",
   };
 }

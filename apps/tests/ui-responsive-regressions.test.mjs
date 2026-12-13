@@ -119,13 +119,13 @@ test("wide tables retain reachable actions and visible empty states", async () =
 });
 
 test("primary and theme buttons expose clear interaction state", async () => {
-  const [buttonSource, settingsSource] = await Promise.all([
+  const [buttonSource, gallerySource] = await Promise.all([
     readSource("src/components/ui/button.tsx"),
-    readSource("src/app/settings/page.tsx"),
+    readSource("src/app/settings/components/theme-gallery.tsx"),
   ]);
 
   assert.match(buttonSource, /hover:bg-primary\/90/);
-  assert.match(settingsSource, /aria-pressed=\{isActive\}/);
+  assert.match(gallerySource, /aria-pressed=\{isActive\}/);
 });
 
 test("dense management tables keep readable content and reachable row actions", async () => {

@@ -16,8 +16,14 @@ pub const DEFAULT_UI_ZOOM_FACTOR: f64 = 1.0;
 pub const MIN_UI_ZOOM_FACTOR: f64 = 0.75;
 pub const MAX_UI_ZOOM_FACTOR: f64 = 1.25;
 const VALID_UI_THEMES: &[&str] = &[
-    "tech", "dark", "dark-one", "business", "mint", "sunset", "grape", "ocean", "forest", "rose",
-    "slate", "aurora",
+    "tech",
+    "cyberpunk",
+    "orbit",
+    "paper",
+    "graphite",
+    "grove",
+    "iris",
+    "mono",
 ];
 const VALID_UI_APPEARANCE_PRESETS: &[&str] = &["modern", "classic"];
 const VALID_UI_LOCALES: &[&str] = &["auto", "zh-CN", "en", "ru", "ko"];
@@ -35,11 +41,18 @@ const VALID_UI_LOCALES: &[&str] = &["auto", "zh-CN", "en", "ru", "ko"];
 /// 返回函数执行结果
 pub(super) fn normalize_ui_theme(raw: Option<&str>) -> String {
     let candidate = raw.unwrap_or(DEFAULT_UI_THEME).trim().to_ascii_lowercase();
-    if VALID_UI_THEMES.iter().any(|theme| *theme == candidate) {
-        candidate
-    } else {
-        DEFAULT_UI_THEME.to_string()
+    match candidate.as_str() {
+        // Keep existing preferences readable without rewriting stored settings on startup.
+        "dark" | "dark-one" => "graphite",
+        "business" | "sunset" => "paper",
+        "mint" | "forest" | "aurora" => "grove",
+        "rose" | "grape" => "iris",
+        "slate" => "mono",
+        "ocean" => "tech",
+        id if VALID_UI_THEMES.contains(&id) => id,
+        _ => DEFAULT_UI_THEME,
     }
+    .to_string()
 }
 
 /// 函数 `normalize_ui_appearance_preset`

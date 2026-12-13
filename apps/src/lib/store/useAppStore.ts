@@ -28,6 +28,7 @@ interface AppState {
   openShellTabs: TopLevelRoutePath[];
   // Keep internal IDs out of URLs, history and persisted settings. A new visit
   // resets the log panel even when targeting the same ID twice.
+  openAppearance: boolean;
   logVisit: { sequence: number; target: LogTarget } | null;
   
   setServiceStatus: (status: Partial<ServiceStatus>) => void;
@@ -38,7 +39,7 @@ interface AppState {
   openCodexCliGuide: () => void;
   closeCodexCliGuide: () => void;
   syncShellPathFromLocation: (path: string) => void;
-  navigateShellPath: (path: string, options?: { replace?: boolean; logTarget?: LogTarget }) => void;
+  navigateShellPath: (path: string, options?: { replace?: boolean; logTarget?: LogTarget; appearance?: boolean }) => void;
   pruneShellTabs: (allowedPaths: string[], fallbackPath: string) => void;
   closeShellTab: (path: string) => TopLevelRoutePath | null;
 }
@@ -168,6 +169,7 @@ export const useAppStore = create<AppState>((set) => ({
   isCodexCliGuideOpen: false,
   currentShellPath: initialShellPath,
   openShellTabs: [initialShellPath],
+  openAppearance: false,
   logVisit: null,
 
   setServiceStatus: (status) =>
@@ -239,6 +241,7 @@ export const useAppStore = create<AppState>((set) => ({
       return {
         currentShellPath: nextPath,
         openShellTabs: nextTabs,
+        openAppearance: nextPath === "/settings" && options?.appearance === true,
         logVisit: nextPath === "/logs" && options?.logTarget
           ? { sequence: (state.logVisit?.sequence ?? 0) + 1, target: options.logTarget }
           : state.logVisit,

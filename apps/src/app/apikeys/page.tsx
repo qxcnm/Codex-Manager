@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
+  KeyRound,
   Link2,
   MoreVertical,
   Plus,
@@ -489,19 +490,9 @@ export default function ApiKeysPage() {
       ) : null}
 
       <PageHeader
-        eyebrow={t("Gateway access")}
+        eyebrow={isAdminMode ? t("管理员视图") : t("成员视图")}
         title={t("平台密钥")}
-        description={t("创建和管理网关调用所需的访问令牌")}
-        meta={
-          <>
-            <Badge variant="secondary" className="rounded-md px-2.5">
-              {t("共 {count} 条", { count: apiKeys.length })}
-            </Badge>
-            <Badge variant="secondary" className="rounded-md px-2.5">
-              {isAdminMode ? t("管理员视图") : t("成员视图")}
-            </Badge>
-          </>
-        }
+        description={isAdminMode ? t("按全部平台密钥累计") : t("按我的平台密钥累计")}
         actions={
           <>
             <DropdownMenu>
@@ -578,27 +569,32 @@ export default function ApiKeysPage() {
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         {isLoading || showOverviewLoading ? (
           <>
-            <Skeleton className="h-28 w-full rounded-lg" />
-            <Skeleton className="h-28 w-full rounded-lg" />
+            <Skeleton className="col-span-2 h-16 w-full rounded-lg lg:col-span-1" />
+            <Skeleton className="h-16 w-full rounded-lg" />
+            <Skeleton className="h-16 w-full rounded-lg" />
           </>
         ) : (
           <>
+            <MetricCard
+              className="col-span-2 lg:col-span-1"
+              title={t("平台密钥")}
+              value={apiKeys.length}
+              icon={KeyRound}
+            />
             <MetricCard
               title={t("总使用 Token")}
               value={formatCompactTokenAmount(usageOverview?.totalTokens || 0)}
               icon={Zap}
               tone="amber"
-              detail={isAdminMode ? t("按全部平台密钥累计") : t("按我的平台密钥累计")}
             />
             <MetricCard
               title={t("总费用")}
               value={formatUsd(usageOverview?.totalCostUsd || 0)}
               icon={DollarSign}
               tone="emerald"
-              detail={isAdminMode ? t("按全部平台密钥累计") : t("按我的平台密钥累计")}
             />
           </>
         )}
@@ -645,10 +641,10 @@ export default function ApiKeysPage() {
                 ))
               ) : apiKeys.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={showMemberOwnership ? 10 : 9} className="h-48 text-center">
+                  <TableCell colSpan={showMemberOwnership ? 10 : 9} className="h-40 text-center">
                     <div className="flex w-[calc(100dvw-6rem)] flex-col items-center justify-center gap-2 text-muted-foreground sm:w-auto">
-                      <Plus className="h-8 w-8 opacity-20" />
-                      <p>{t("创建密钥")}</p>
+                      <KeyRound aria-hidden="true" className="size-11 rounded-xl bg-primary/10 p-2.5 text-primary" />
+                      <p className="whitespace-normal">{t("创建和管理网关调用所需的访问令牌")}</p>
                     </div>
                   </TableCell>
                 </TableRow>

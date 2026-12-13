@@ -6,6 +6,9 @@ import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "next-themes";
 import { useState } from "react";
 import { I18nProvider } from "@/lib/i18n/provider";
+import { THEMES } from "@/lib/appearance";
+
+const themeIds = THEMES.map(({ id }) => id);
 
 /**
  * 函数 `Providers`
@@ -41,7 +44,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         defaultTheme="tech" 
         enableSystem={false}
         disableTransitionOnChange
-        themes={["tech", "dark", "dark-one", "business", "mint", "sunset", "grape", "ocean", "forest", "rose", "slate", "aurora"]}
+        themes={themeIds}
       >
         <I18nProvider>
           <TooltipProvider>

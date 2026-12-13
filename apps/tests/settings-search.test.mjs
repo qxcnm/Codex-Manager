@@ -50,7 +50,8 @@ const targets = (entries, query) => searchSettings(entries, query).map((entry) =
 test("search spans all panels, ranks titles above aliases and combines terms", () => {
   const entries = build();
   for (const [query, tab, target] of [
-    ["language", "general", "locale"], ["薄荷绿", "appearance", "theme-mint"],
+    ["赛博朋克", "appearance", "theme-cyberpunk"], ["深蓝科技", "appearance", "theme-orbit"],
+    ["language", "general", "locale"], ["青竹庭院", "appearance", "theme-grove"],
     ["渐变版本", "appearance", "preset-modern"], ["外观", "appearance", "appearancePreset"],
     ["  ＵＳＥＲ agEnt ", "gateway", "gatewayUserAgent"],
     ["网关  proxy", "gateway", "upstreamProxyUrl"],
@@ -69,7 +70,7 @@ test("search spans all panels, ranks titles above aliases and combines terms", (
 });
 
 test("localized titles, tab names, aliases and source names lead to the same row", () => {
-  const translations = { 外观: "Внешний вид", 界面主题: "Тема", 薄荷绿: "Мята", "Compact 上游路径": "압축 경로" };
+  const translations = { 外观: "Внешний вид", 界面主题: "Тема", 青竹庭院: "Бамбук", "Compact 上游路径": "압축 경로" };
   const entries = build(web, (text) => translations[text] ?? text);
   for (const query of ["ТЕМА", "界面主题"]) {
     const [result] = searchSettings(entries, query);
@@ -77,7 +78,7 @@ test("localized titles, tab names, aliases and source names lead to the same row
     assert.equal(result.label, "Тема");
     assert.equal(result.tabLabel, "Внешний вид");
   }
-  assert.equal(searchSettings(entries, "внешний Мята")[0].target, "theme-mint");
+  assert.equal(searchSettings(entries, "внешний Бамбук")[0].target, "theme-grove");
   assert.equal(searchSettings(entries, "압축 경로")[0].envKey, key);
 });
 
@@ -129,8 +130,27 @@ test("each destination has one non-control anchor in the settings panels", () =>
   anchors.push(...Array.from(source.matchAll(/enabledKey: "([^"]+)"/g), (match) => match[1]));
   assert.match(source, /<div\s+[^>]*?data-setting-target=\{`theme-\$\{item.id\}`\}/);
   assert.match(source, /<div\s+[^>]*?data-setting-target=\{`preset-\$\{item.id\}`\}/);
-  anchors.push(...helpers.THEMES.map(({ id }) => `theme-${id}`));
+  anchors.push(...appearance.THEMES.map(({ id }) => `theme-${id}`));
   anchors.push(...appearance.APPEARANCE_PRESETS.map(({ id }) => `preset-${id}`));
   const indexed = new Set([...build(), ...build(desktop)].map(({ target }) => target));
   assert.deepEqual(anchors.sort(), [...indexed].sort());
+});
+
+
+test("legacy themes migrate before first paint and resolve to the same gallery entry", () => {
+  const init = new Function("window", "document", appearance.appearanceInitScript);
+  const legacy = {
+    dark: "graphite", "dark-one": "graphite", business: "paper", sunset: "paper",
+    mint: "grove", forest: "grove", aurora: "grove", rose: "iris", grape: "iris",
+    slate: "mono", ocean: "tech", "  IRIS  ": "iris", constructor: "tech", unknown: "tech",
+  };
+  for (const [saved, expected] of [...Object.entries(legacy), ...appearance.THEMES.map(({ id }) => [id, id])]) {
+    const data = new Map([["theme", saved], [appearance.APPEARANCE_PRESET_STORAGE_KEY, "modern"]]);
+    const localStorage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) };
+    const documentElement = { setAttribute: (key, value) => data.set(key, value) };
+    init({ localStorage }, { documentElement });
+    assert.equal(data.get("theme"), expected, saved);
+    assert.equal(data.get("data-appearance"), "modern");
+    assert.equal(appearance.normalizeTheme(saved), expected);
+  }
 });

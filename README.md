@@ -307,7 +307,7 @@ If this project has helped you, donations are welcome!
 - Plugin Center: `/plugins/` provides marketplace switching, installation, enable/disable, tasks, logs, and Rhai integration.
 - Skills and Plugins: `/skills/` separates Skills and Codex plugins, with repository/skills.sh install, ZIP/directory import, safe uninstall, native Marketplace flow, and read-only system Skills. The service user's `~/.agents/skills` is also listed read-only.
 - Project Launcher: desktop bookmarks local folders; Windows/macOS open them in the ChatGPT Codex App, Sessions uses the local CLI, and Web/Docker do not access device directories.
-- Settings: manage port, listen address, proxy, timeouts, SSE keepalive, theme, updates, and background behavior.
+- Settings: manage port, listen address, proxy, timeouts, SSE keepalive, theme, updates, and background behavior. Under Appearance, preview and switch among eight themes: Enterprise Blue, Cyberpunk, Deep Blue Tech, Warm Paper, Graphite Gold, Bamboo Garden, Aurora Glass, and Minimal B&W. Older color preferences map to the closest theme.
 - The local gateway defaults to preserving account information: it updates only `config.toml`, keeps any existing `auth.json` byte for byte, and requires no ChatGPT login tokens. Pure API Key mode backs up the existing authentication and writes `auth.json` with only `auth_mode: "apikey"` and `OPENAI_API_KEY` set to the selected platform key. Switching back restores the saved authentication unless it was changed outside CodexManager. Quit Codex desktop before changing authentication, then restart Codex to load the configuration. The `cm` provider always uses `name = "cm"` and `requires_openai_auth = true`, with the platform key in `experimental_bearer_token`.
 
 ### Service Edition

@@ -776,7 +776,7 @@ export function AccountsPageView(props: AccountsPageViewProps) {
   const renderAccountGrid = () => (
     <div
       data-testid="account-grid"
-      className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3"
+      className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3"
     >
       {!isLoading && visibleAccounts.length > 0 ? (
         <div className="col-span-full flex items-center gap-2 px-1 text-sm text-muted-foreground">
@@ -829,7 +829,7 @@ export function AccountsPageView(props: AccountsPageViewProps) {
               key={account.id}
               size="sm"
               data-testid="account-card"
-              className="glass-card mission-panel min-w-0 shadow-sm"
+              className="glass-card account-tile mission-panel min-w-0 shadow-sm"
             >
               <CardHeader className="border-b border-border/50">
                 <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_minmax(72px,auto)] items-start gap-3">
@@ -848,9 +848,9 @@ export function AccountsPageView(props: AccountsPageViewProps) {
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="flex min-w-0 flex-col gap-4">
+              <CardContent className="flex min-w-0 flex-col gap-2">
                 <div className="flex min-w-0 flex-col gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">
+                  <span className="sr-only">
                     {t("额度详情")}
                   </span>
                   <QuotaOverviewCell items={quotaItems} />
@@ -887,8 +887,8 @@ export function AccountsPageView(props: AccountsPageViewProps) {
                     />
                   </div>
                 </div>
-                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                  <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border/50 bg-muted/20 p-3">
+                <div className="grid min-w-0 gap-2 border-t border-border/60 pt-2 sm:grid-cols-2">
+                  <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-xs font-medium text-muted-foreground">
                       {t("顺序")}
                     </span>
@@ -942,7 +942,7 @@ export function AccountsPageView(props: AccountsPageViewProps) {
                       </Button>
                     </div>
                   </div>
-                  <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border/50 bg-muted/20 p-3">
+                  <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-xs font-medium text-muted-foreground">
                       {t("账号代理")}
                     </span>
@@ -978,13 +978,14 @@ export function AccountsPageView(props: AccountsPageViewProps) {
         </Card>
       ) : null}
 
-      <Card className="glass-card mission-panel shadow-sm">
-        <CardContent className="grid min-w-0 gap-3 pt-0 lg:grid-cols-[200px_auto_minmax(0,1fr)_auto] lg:items-center">
-          <div className="min-w-0">
+      <Card className="glass-card mission-panel py-2.5 shadow-sm">
+        <CardContent className="grid min-w-0 gap-2.5 pt-0 lg:grid-cols-[minmax(180px,1fr)_auto_auto] lg:items-center">
+          <div className="relative min-w-0">
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label={t("账号、编号、分组、备注或标签")}
               placeholder={t("账号、编号、分组、备注或标签")}
-              className="w-full"
+              className="w-full pl-8"
               value={search}
               onChange={(event) => handleSearchChange(event.target.value)}
             />
@@ -1033,8 +1034,6 @@ export function AccountsPageView(props: AccountsPageViewProps) {
               </SelectContent>
             </Select>
           </div>
-
-          <div className="hidden min-w-0 lg:block" />
 
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:shrink-0 lg:ml-0 lg:justify-self-end">
             <ToggleGroup

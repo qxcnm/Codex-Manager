@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ApiKeyModal } from "@/components/modals/api-key-modal";
+import { UsageSparkline } from "@/components/dashboard/usage-sparkline";
 import {
   DashboardGatewayStatus,
   DashboardPoolRemaining,
@@ -672,6 +673,9 @@ function AdminUsageAnalyticsCard({
   const rangeUsage = isTodayOnlyRange
     ? summary.todayUsage
     : sumDashboardTokenUsages(summary.dailyUsage.map((item) => item.usage));
+  const trendPoints = summary.seriesUsage.length ? summary.seriesUsage : summary.dailyUsage;
+  const uncachedInput = Math.max(0, rangeUsage.inputTokens - rangeUsage.cachedInputTokens);
+  const inputAndOutput = uncachedInput + rangeUsage.outputTokens;
   const rangeCacheHitRate =
     rangeUsage.inputTokens > 0
       ? Math.min(
@@ -773,18 +777,29 @@ function AdminUsageAnalyticsCard({
           <div data-tone="primary">
             <dt><Zap aria-hidden="true" />{rangeBadgeLabel} · Token</dt>
             <dd className="usage-summary-value">{rangeUsage.totalTokens === 0 ? "0" : formatCompactTokenAmount(rangeUsage.totalTokens)}</dd>
-            <dd className="usage-summary-detail">{formatUsd(rangeUsage.estimatedCostUsd)}</dd>
+            <dd className="usage-summary-detail flex items-center justify-between gap-1">
+              {formatUsd(rangeUsage.estimatedCostUsd)}
+              <UsageSparkline points={trendPoints} metric="totalTokens" />
+            </dd>
           </div>
           <div data-tone="emerald">
             <dt><Activity aria-hidden="true" />{isTodayOnlyRange ? t("今日请求") : t("区间请求")}</dt>
             <dd className="usage-summary-value">{rangeUsage.requestCount.toLocaleString(intlLocaleFromAppLocale(locale))}</dd>
-            <dd className="usage-summary-detail">{t("成功")} {rangeUsage.successCount.toLocaleString(intlLocaleFromAppLocale(locale))}</dd>
+            <dd className="usage-summary-detail flex items-center justify-between gap-1">
+              {t("成功")} {rangeUsage.successCount.toLocaleString(intlLocaleFromAppLocale(locale))}
+              <UsageSparkline points={trendPoints} metric="requestCount" />
+            </dd>
           </div>
           <div data-tone="violet">
             <dt><ArrowLeftRight aria-hidden="true" />{isTodayOnlyRange ? t("输入 / 输出") : t("区间输入 / 输出")}</dt>
             <dd className="usage-summary-value usage-summary-pair">
-              {formatCompactTokenAmount(rangeUsage.inputTokens - rangeUsage.cachedInputTokens)} / {formatCompactTokenAmount(rangeUsage.outputTokens)}
+              {formatCompactTokenAmount(uncachedInput)} / {formatCompactTokenAmount(rangeUsage.outputTokens)}
             </dd>
+            {inputAndOutput > 0 && (
+              <dd className="usage-token-split" aria-hidden="true">
+                <span style={{ width: `${100 * uncachedInput / inputAndOutput}%` }} />
+              </dd>
+            )}
           </div>
           <div data-tone="amber">
             <dt><Database aria-hidden="true" />{isTodayOnlyRange ? t("缓存 / 推理") : t("区间缓存 / 推理")}</dt>
