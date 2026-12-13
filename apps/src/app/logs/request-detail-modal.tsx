@@ -394,8 +394,9 @@ export function RequestDetailModal({
     setFieldLimit(DETAIL_FIELD_PREVIEW_BYTES);
   }, [traceId, open]);
 
-  const { data: detail, isLoading } = useQuery({
-    queryKey: ["logs", "detail", serviceAddr, traceId, stage, itemLimit, fieldLimit],
+  const captureKey = ["logs", "detail", serviceAddr, traceId, stage] as const;
+  const { data: detail, isLoading, isPlaceholderData } = useQuery({
+    queryKey: [...captureKey, itemLimit, fieldLimit],
     queryFn: ({ signal }) =>
       serviceClient.requestLogDetail(
         {
@@ -409,6 +410,11 @@ export function RequestDetailModal({
         { signal }
       ),
     enabled: open && traceId.length > 0,
+    // Keep the existing rows mounted only while widening this capture's window.
+    placeholderData: (previous, previousQuery) =>
+      captureKey.every((part, index) => part === previousQuery?.queryKey[index])
+        ? previous
+        : undefined,
     staleTime: 30_000,
     retry: 1,
     gcTime: 60_000,
@@ -583,6 +589,7 @@ export function RequestDetailModal({
                     variant="outline"
                     size="sm"
                     className="h-7 text-[11px]"
+                    disabled={isPlaceholderData}
                     onClick={() => setItemLimit((prev) => prev + DETAIL_ITEM_PAGE_SIZE)}
                   >
                     {t("加载更多条目")}
@@ -597,6 +604,7 @@ export function RequestDetailModal({
                     variant="outline"
                     size="sm"
                     className="h-7 text-[11px]"
+                    disabled={isPlaceholderData}
                     onClick={() => setFieldLimit(0)}
                   >
                     {t("展开全部字段")}
