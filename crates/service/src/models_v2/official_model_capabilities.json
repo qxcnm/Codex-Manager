@@ -1,8 +1,58 @@
 {
-  "codex_version": "0.171.0-alpha.13.2",
+  "codex_version": "0.177.4",
   "source": "codex debug models --bundled",
-  "source_sha256": "62b6f557b7d01093323249b38f3237482c704345961596c5c57795d89e30c381",
+  "source_sha256": "64d913c365e4aeceadf0e7325df540e98b3bf926237c77e2304c54c03685fcac",
   "models": [
+    {
+      "slug": "gpt-6.3-astra",
+      "metadata": {
+        "additional_speed_tiers": [
+          "fast"
+        ],
+        "apply_patch_tool_type": "freeform",
+        "comp_hash": "3000",
+        "context_window": 272000,
+        "default_reasoning_level": "low",
+        "default_reasoning_summary": "none",
+        "default_verbosity": "low",
+        "effective_context_window_percent": 95,
+        "experimental_supported_tools": [
+          "request_user_input_async",
+          "send_message_to_user_async",
+          "clock",
+          "literature_search_query",
+          "multi_agent_v2_in_code_mode"
+        ],
+        "input_modalities": [
+          "text",
+          "image",
+          "audio"
+        ],
+        "max_context_window": 872000,
+        "multi_agent_reasoning_effort": "xhigh",
+        "multi_agent_version": "v2",
+        "reasoning_efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max",
+          "ultra",
+          "persistent"
+        ],
+        "service_tiers": [
+          "priority"
+        ],
+        "shell_type": "unified_exec",
+        "supports_image_detail_original": true,
+        "supports_search_tool": true,
+        "supports_verbosity": true,
+        "tool_mode": "code_mode_only",
+        "truncation_limit": 10000,
+        "truncation_mode": "tokens",
+        "web_search_tool_type": "text_and_image"
+      }
+    },
     {
       "slug": "gpt-6.2-sol",
       "metadata": {

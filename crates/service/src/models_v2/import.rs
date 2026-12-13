@@ -124,8 +124,7 @@ fn parse_codex_model(
                     })
                 })
                 .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+        });
     let input_modalities = object
         .get("input_modalities")
         .or_else(|| object.get("inputModalities"))
@@ -150,8 +149,7 @@ fn parse_codex_model(
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    let capabilities = serde_json::json!({
-        "reasoningEfforts": reasoning_efforts,
+    let mut capabilities = serde_json::json!({
         "serviceTiers": service_tiers,
         "inputModalities": input_modalities,
         "supportsParallelToolCalls": bool_field(object,&["supports_parallel_tool_calls","supportsParallelToolCalls"],false),
@@ -164,6 +162,10 @@ fn parse_codex_model(
         "applyPatchToolType": text_field(object,&["apply_patch_tool_type","applyPatchToolType"]),
         "webSearchToolType": text_field(object,&["web_search_tool_type","webSearchToolType"]),
     });
+    // Omitted levels inherit the catalog; an explicit [] disables reasoning.
+    if let Some(efforts) = reasoning_efforts {
+        capabilities["reasoningEfforts"] = efforts.into();
+    }
     Ok(ManagedModelV2 {
         slug,
         display_name,
@@ -337,6 +339,48 @@ mod tests {
             super::super::model_info(&models[0]).input_modalities,
             ["text", "image"]
         );
+    }
+
+    #[test]
+    fn codex_import_inherits_astra_persistent_only_for_missing_levels() {
+        let (models, _, errors) = parse_models(
+            r#"{"models":[
+                {"slug":"gpt-6.3-astra"},
+                {"slug":"gpt-6.3-astra","supported_reasoning_levels":[]},
+                {"slug":"gpt-6.3-astra","supported_reasoning_levels":[{"effort":"ultra"}]},
+                {"slug":"gpt-6.2-astra"}
+            ]}"#,
+        )
+        .unwrap();
+        assert!(errors.is_empty());
+        let infos = models
+            .iter()
+            .map(super::super::model_info)
+            .collect::<Vec<_>>();
+        let levels = |index: usize| {
+            infos[index]
+                .supported_reasoning_levels
+                .iter()
+                .map(|level| level.effort.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            levels(0),
+            [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra",
+                "persistent"
+            ]
+        );
+        assert_eq!(infos[0].default_reasoning_level.as_deref(), Some("low"));
+        assert!(levels(1).is_empty());
+        assert!(infos[1].default_reasoning_level.is_none());
+        assert_eq!(levels(2), ["ultra"]);
+        assert!(!levels(3).contains(&"persistent"));
     }
 
     #[test]

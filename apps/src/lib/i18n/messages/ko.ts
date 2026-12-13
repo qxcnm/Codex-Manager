@@ -1275,8 +1275,8 @@ export const KO_MESSAGES: MessageCatalog = {
   "会覆盖请求里的 reasoning effort。": "요청의 reasoning effort를 덮어씁니다.",
   "极高 (xhigh)": "매우 높음 (xhigh)",
   "最大 (max)": "최대 (max)",
-  "会覆盖请求里的 reasoning effort。Ultra 由 Codex 客户端负责编排，网关覆盖最多设置为 max。":
-    "요청의 reasoning effort를 덮어씁니다. Ultra는 Codex 클라이언트가 오케스트레이션하며 게이트웨이 재정의는 max까지만 설정할 수 있습니다.",
+  "网关最多可覆盖到 max。Ultra 和持续（persistent）由 Codex 客户端控制，请选择“跟随请求”。":
+    "게이트웨이에서 지정할 수 있는 최대 강도는 max입니다. Codex 클라이언트에서 Ultra와 지속 모드를 제어하려면 “요청 따름”을 선택하세요.",
   阶段: "단계",
   "均衡轮询 (Balanced)": "균형 라운드로빈 (Balanced)",
   "开启后将用该 path 覆盖转发 action（例如 GLM 前缀路径）。":

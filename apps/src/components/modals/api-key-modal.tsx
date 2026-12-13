@@ -730,7 +730,7 @@ function ApiKeyForm({
                 </SelectContent>
               </Select>
               <p className="min-h-[32px] text-[11px] text-muted-foreground">
-                {t("会覆盖请求里的 reasoning effort。Ultra 由 Codex 客户端负责编排，网关覆盖最多设置为 max。")}
+                {t("网关最多可覆盖到 max。Ultra 和持续（persistent）由 Codex 客户端控制，请选择“跟随请求”。")}
               </p>
             </div>
             <div className="grid gap-2 content-start">

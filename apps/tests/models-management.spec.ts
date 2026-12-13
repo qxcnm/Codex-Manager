@@ -1663,6 +1663,46 @@ test("上下文窗口明确使用 tokens 并原样保存数值", async ({ page }
   expect(state.upserts[1].model).toMatchObject({ contextWindow: 272, maxContextWindow: 872000 });
 });
 
+test("GPT-6.3 Astra 可在 ultra 后添加持续档位、设为默认并取消", async ({ page }) => {
+  const state = await installMockRuntime(page);
+  const model = state.models.find((item) => item.slug === "gpt-6-sol");
+  if (!model) throw new Error("missing model fixture");
+  const levels = ["low", "medium", "high", "xhigh", "max", "ultra"];
+  model.slug = "gpt-6.3-astra";
+  model.displayName = "GPT-6.3 Astra";
+  model.capabilities = { reasoning_efforts: levels };
+  model.defaultReasoningEffort = "low";
+
+  await page.goto("/models/");
+  const edit = page.getByRole("button", { name: "编辑模型 gpt-6.3-astra", exact: true });
+  await edit.click();
+  const dialog = page.getByRole("dialog");
+  const persistent = dialog.getByRole("checkbox", { name: "持续（persistent）" });
+  const defaultEffort = dialog.getByRole("combobox", { name: "默认推理强度" });
+  await expect(persistent).not.toBeChecked();
+  await persistent.check();
+  await defaultEffort.click();
+  await page.getByRole("option", { name: "持续（persistent）" }).click();
+  await dialog.getByRole("button", { name: "保存模型" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.upserts[0].model).toMatchObject({
+    capabilities: { reasoning_efforts: [...levels, "persistent"] },
+    defaultReasoningEffort: "persistent",
+  });
+
+  await edit.click();
+  await expect(persistent).toBeChecked();
+  await expect(defaultEffort).toContainText("持续（persistent）");
+  await persistent.uncheck();
+  await expect(defaultEffort).toContainText("不指定");
+  await dialog.getByRole("button", { name: "保存模型" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.upserts[1].model).toMatchObject({
+    capabilities: { reasoning_efforts: levels },
+    defaultReasoningEffort: null,
+  });
+});
+
 test("模型推理档位与默认档位同步保存且保留其他能力", async ({ page }) => {
   const state = await installMockRuntime(page);
   const model = state.models.find((item) => item.slug === "gpt-6-sol");
@@ -2596,6 +2636,8 @@ test("模型目录 V2 完成本地管理、原子保存和导入", async ({ page
   const atomicSave = state.upserts[0];
   expect(atomicSave.previousSlug).toBeNull();
   const savedModel = atomicSave.model as JsonObject;
+  expect(savedModel.capabilities).not.toHaveProperty("reasoningEfforts");
+  expect(savedModel.capabilities).not.toHaveProperty("reasoning_efforts");
   expect(savedModel.fastPolicy).toBe("force");
   expect(savedModel.price).toEqual({
     priceStatus: "custom",

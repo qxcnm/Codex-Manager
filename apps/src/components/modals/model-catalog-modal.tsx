@@ -107,7 +107,6 @@ interface ModelCatalogModalProps {
 }
 
 const DEFAULT_CAPABILITIES = {
-  reasoningEfforts: [],
   serviceTiers: [],
   inputModalities: ["text", "image"],
   supportsParallelToolCalls: false,
@@ -119,7 +118,7 @@ const DEFAULT_CAPABILITIES = {
   experimentalSupportedTools: [],
 };
 
-const REASONING_EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max", "ultra"];
+const REASONING_EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
 
 function hasReasoningEfforts(capabilities: Record<string, unknown>): boolean {
   return Object.hasOwn(capabilities, "reasoning_efforts") ||
@@ -397,6 +396,8 @@ export function ModelCatalogModal({
       default: return source;
     }
   };
+  const effortLabel = (effort: string) =>
+    effort === "persistent" ? t("持续（persistent）") : effort;
   const reasoningEffortOptions = [
     ...new Set([
       ...REASONING_EFFORT_OPTIONS,
@@ -819,7 +820,7 @@ export function ModelCatalogModal({
                           onCheckedChange={(checked) =>
                             updateReasoningEffort(effort, checked === true)
                           }
-                          aria-label={effort}
+                          aria-label={effortLabel(effort)}
                         />
                         <Label
                           htmlFor={`model-reasoning-${index}`}
@@ -831,15 +832,22 @@ export function ModelCatalogModal({
                             }
                           }}
                         >
-                          {effort}
+                          {effortLabel(effort)}
                         </Label>
                       </div>
                     ))}
                   </div>
+                  {reasoningEfforts.includes("persistent") ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("持续执行由 Codex 客户端控制，需要模型和上游支持。")}
+                    </p>
+                  ) : null}
                   {reasoningEfforts.length === 0 || manualReasoningTemplate ? (
                     <div className="space-y-2">
                       {reasoningEfforts.length === 0 && inheritedReasoning ? (
-                        <p className="text-xs text-muted-foreground">{t("未识别到推理档位，可手动配置。")}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {model ? t("未识别到推理档位，可手动配置。") : t("保留未选状态，保存后自动识别推理档位。")}
+                        </p>
                       ) : null}
                       <Button type="button" variant="outline" size="sm" disabled={!capabilities} onClick={fillCommonReasoningTemplate}>
                         {t("填入常用推理档位")}
@@ -859,13 +867,13 @@ export function ModelCatalogModal({
                       <SelectValue>
                         {(value) => value === "__auto__"
                           ? inheritedDefaultEffort
-                            ? t("自动（{effort}）", { effort: inheritedDefaultEffort })
+                            ? t("自动（{effort}）", { effort: effortLabel(inheritedDefaultEffort) })
                             : t("自动（未指定）")
                           : value === "__none__"
                             ? t("不指定")
-                            : value === unsupportedDefaultEffort
-                              ? `${value} (${t("未在支持档位中")})`
-                              : value}
+                            : unsupportedDefaultEffort && value === unsupportedDefaultEffort
+                              ? `${effortLabel(unsupportedDefaultEffort)} (${t("未在支持档位中")})`
+                              : effortLabel(String(value ?? ""))}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -873,18 +881,18 @@ export function ModelCatalogModal({
                         {inheritedReasoning ? (
                           <SelectItem value="__auto__">
                             {inheritedDefaultEffort
-                              ? t("自动（{effort}）", { effort: inheritedDefaultEffort })
+                              ? t("自动（{effort}）", { effort: effortLabel(inheritedDefaultEffort) })
                               : t("自动（未指定）")}
                           </SelectItem>
                         ) : null}
                         <SelectItem value="__none__">{t("不指定")}</SelectItem>
                         {unsupportedDefaultEffort ? (
                           <SelectItem value={unsupportedDefaultEffort} disabled>
-                            {unsupportedDefaultEffort} ({t("未在支持档位中")})
+                            {effortLabel(unsupportedDefaultEffort)} ({t("未在支持档位中")})
                           </SelectItem>
                         ) : null}
                         {reasoningEfforts.map((effort) => (
-                          <SelectItem key={effort} value={effort}>{effort}</SelectItem>
+                          <SelectItem key={effort} value={effort}>{effortLabel(effort)}</SelectItem>
                         ))}
                       </SelectGroup>
                     </SelectContent>
