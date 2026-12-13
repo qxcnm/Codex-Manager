@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Gauge, LogOut, RefreshCw } from "lucide-react";
+import { Gauge, LogOut, Palette, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useAppStore } from "@/lib/store/useAppStore";
 import { Switch } from "@/components/ui/switch";
@@ -238,6 +238,18 @@ export function Header() {
           "header-action-cluster ml-auto flex shrink-0 items-center justify-end gap-1 @min-[620px]:gap-2",
           canManageService && "@max-[460px]:w-full",
         )}>
+          {(role === "system_admin" || role === "admin") && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="header-appearance hidden size-9 text-muted-foreground @min-[900px]:inline-flex"
+              onClick={() => useAppStore.getState().navigateShellPath("/settings", { appearance: true })}
+              title={t("外观")}
+              aria-label={t("外观")}
+            >
+              <Palette />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"

@@ -107,8 +107,16 @@ export function MetricCard({
         className,
       )}
     >
-      <CardContent className="flex min-h-16 items-center justify-between gap-3 px-4 py-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
+      <CardContent className="flex min-h-16 items-center gap-3 px-3 py-2.5">
+        {Icon ? (
+          <div
+            data-tone={tone}
+            className="metric-icon flex size-9 shrink-0 items-center justify-center rounded-xl"
+          >
+            <Icon className="size-[18px]" />
+          </div>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-1">
           <p className="truncate text-xs font-medium text-muted-foreground">
             {title}
           </p>
@@ -119,14 +127,6 @@ export function MetricCard({
           </div>
           {detail ? <p className="text-xs leading-5 text-muted-foreground">{detail}</p> : null}
         </div>
-        {Icon ? (
-          <div
-            data-tone={tone}
-            className="metric-icon flex size-9 shrink-0 items-center justify-center rounded-xl"
-          >
-            <Icon className="size-[18px]" />
-          </div>
-        ) : null}
       </CardContent>
     </Card>
   );

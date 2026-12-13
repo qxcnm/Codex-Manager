@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ManagedModelV2 } from "../src/types/model-v2";
 
-const themes = ["tech", "dark", "dark-one", "business", "mint", "sunset", "grape", "ocean", "forest", "rose", "slate", "aurora"];
+import { THEMES } from "../src/lib/appearance";
+
+const themes = THEMES.map(({ id }) => id);
 
 function fixtureModel(slug: string, sortOrder: number): ManagedModelV2 {
   return {
@@ -181,7 +183,7 @@ test("modern account table and cards retain visible unchecked, checked and mixed
         { label: "unchecked", control: unchecked }, { label: "checked", control: checked }, { label: "mixed", control: mixed },
       ], `${theme}/${view}`) });
     }
-    await appearance(page, "grape");
+    await appearance(page, "iris");
     await page.screenshot({ path: testInfo.outputPath(`checkbox-modern-${view === "列表视图" ? "table" : "cards"}.png`), animations: "disabled" });
   }
   await testInfo.attach("checkbox-contrast-measurements", { body: JSON.stringify(readings, null, 2), contentType: "application/json" });
@@ -195,7 +197,7 @@ test("light and dark selections preserve contrast in classic and low transparenc
   const all = page.getByRole("checkbox", { name: "全选", exact: true });
   await first.check();
   await page.getByRole("heading", { name: "OpenAI 账号池" }).click();
-  for (const theme of ["tech", "dark-one"]) {
+  for (const { id: theme } of THEMES) {
     for (const [preset, lowTransparency] of [["classic", false], ["modern", true]] as const) {
       await appearance(page, theme, preset, lowTransparency);
       await assertContrast(page, [
@@ -203,6 +205,7 @@ test("light and dark selections preserve contrast in classic and low transparenc
       ], `${theme}/${preset}/lowTransparency=${lowTransparency}`);
     }
   }
+  await appearance(page, "graphite", "modern", true);
   const mixedImage = await all.screenshot();
   const restingImage = await second.screenshot();
   await second.hover();

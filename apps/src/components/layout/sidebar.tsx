@@ -202,13 +202,14 @@ export function Sidebar({ drawerOpen, onGoToContent }: {
       return (
         <div
           key={section.id}
+          data-nav-section={section.id}
           className={cn(
             "grid gap-0.5",
             showGroups && index > 0 && (isSidebarOpen ? "mt-3" : "mt-1.5 border-t border-border/60 pt-1.5"),
           )}
         >
-          {showGroups && isSidebarOpen && items.length > 1 ? (
-            <div className="px-3 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground">
+          {showGroups && isSidebarOpen && items.length > 1 && section.id !== "system" ? (
+            <div className="nav-caption px-3 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground">
               {t(section.label)}
             </div>
           ) : null}
@@ -302,7 +303,7 @@ export function Sidebar({ drawerOpen, onGoToContent }: {
             isSidebarOpen ? "justify-start px-2 text-left" : "justify-center px-0"
           )}
         >
-          <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-card text-primary">
+          <div className="sidebar-brand flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-card text-primary">
             {logoFailed ? (
               <span className="text-sm font-bold">CM</span>
             ) : (

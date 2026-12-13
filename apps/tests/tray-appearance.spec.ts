@@ -42,7 +42,7 @@ test("tray keeps both quota windows visible for a long name and scrollable on a 
   const lastReset = overview.getByText("暂无重置时间").last();
   await expect(lastReset).toBeInViewport({ ratio: 1 });
   expect(await overview.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
-  await expect(page.locator("section.tray-preview-surface")).toHaveCSS("background-color", "rgb(33, 37, 43)");
+  await expect(page.locator("section.tray-preview-surface")).toHaveCSS("background-color", "rgb(34, 34, 36)");
   await page.setViewportSize({ width: 300, height: 250 });
   await expect(lastReset).not.toBeInViewport();
   await overview.press("End");
@@ -60,7 +60,7 @@ test("performance mode removes the overlay blur without removing the scrim", asy
   await expect(page.getByRole("dialog")).toHaveCSS("backdrop-filter", "none");
 });
 
-for (const theme of ["tech", "dark", "dark-one"]) {
+for (const theme of ["tech", "graphite", "cyberpunk", "orbit"]) {
   test(`tray startup error is legible in ${theme} and can be retried`, async ({ page }) => {
     const state = await setup(page, theme);
     state.fail = "initialize";

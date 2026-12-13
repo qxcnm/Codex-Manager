@@ -1767,6 +1767,86 @@ test("识别的模型能力显示有效值且普通保存不冻结继承配置",
   expect((state.upserts[0].model as JsonObject).resolvedCapabilities).toBeUndefined();
 });
 
+test("缓存只提供文本时可开启图像输入，不改变输出或冻结其余继承值", async ({ page }) => {
+  const state = await installMockRuntime(page);
+  const model = state.models.find((item) => item.slug === "gpt-6-sol");
+  if (!model) throw new Error("missing model fixture");
+  const original = { supports_text_generation: true, output_modalities: ["text"] };
+  model.capabilities = original;
+  model.defaultReasoningEffort = null;
+  model.resolvedCapabilities = {
+    source: "official_cache", matchedSlug: "gpt-6-sol",
+    contextWindow: 272000, maxContextWindow: 872000,
+    defaultReasoningEffort: null, reasoningEfforts: ["low", "high"], inputModalities: ["text"],
+    reasoningSource: "official_cache", contextSource: "official_cache", inputSource: "official_cache",
+  };
+  await page.goto("/models/");
+  const edit = page.getByRole("button", { name: "编辑模型 gpt-6-sol", exact: true });
+  await expect(page.getByRole("row").filter({ has: edit }).getByText("仅文本", { exact: true })).toBeVisible();
+  await edit.click();
+  const dialog = page.getByRole("dialog");
+  const panel = dialog.getByTestId("model-resolved-capabilities");
+  const enable = panel.getByRole("button", { name: "启用", exact: true });
+  await expect(panel.getByRole("button", { name: "自动识别" })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel).toContainText("输入来源：官方缓存");
+  await expect(panel).toContainText("当前配置会让 Codex 拒绝图片。");
+  await enable.click();
+  await expect(enable).toHaveAttribute("aria-pressed", "true");
+  await expect(panel).toContainText("输入类型：text, image");
+  await expect(panel).not.toContainText("拒绝图片");
+  await panel.screenshot({ path: test.info().outputPath("v2-image-input.png"), animations: "disabled" });
+  await dialog.getByRole("button", { name: "保存模型" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.upserts).toHaveLength(1);
+  const saved = state.upserts[0].model as JsonObject;
+  expect(saved.capabilities).toEqual({ ...original, input_modalities: ["text", "image"] });
+  expect(saved.resolvedCapabilities).toBeUndefined();
+  await edit.click();
+  await expect(enable).toHaveAttribute("aria-pressed", "true");
+});
+
+test("图像开关与 JSON 双向同步，保留音频，恢复自动时移除所有输入别名", async ({ page }) => {
+  const state = await installMockRuntime(page);
+  const model = state.models.find((item) => item.slug === "gpt-6-sol");
+  if (!model) throw new Error("missing model fixture");
+  const base = { reasoning_efforts: ["high"], output_modalities: ["text"], custom: 1 };
+  model.defaultReasoningEffort = "high";
+  model.capabilities = { ...base, input_modalities: ["text"], inputModalities: ["image"] };
+  model.resolvedCapabilities = {
+    source: "stored", matchedSlug: null, contextWindow: null, maxContextWindow: null,
+    defaultReasoningEffort: "high", reasoningEfforts: ["high"], inputModalities: ["text"],
+    reasoningSource: "stored", contextSource: "codex_default", inputSource: "stored",
+  };
+  await page.goto("/models/");
+  await page.getByRole("button", { name: "编辑模型 gpt-6-sol", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const panel = dialog.getByTestId("model-resolved-capabilities");
+  const raw = dialog.getByLabel("关键能力 JSON", { exact: true });
+  const enable = panel.getByRole("button", { name: "启用", exact: true });
+  const disable = panel.getByRole("button", { name: "禁用", exact: true });
+  await expect(disable).toHaveAttribute("aria-pressed", "true");
+  await enable.click();
+  expect(JSON.parse(await raw.inputValue())).toEqual({ ...base, input_modalities: ["text", "image"] });
+  await raw.fill("{");
+  await expect(enable).toBeDisabled();
+  await expect(raw).toHaveValue("{");
+  await raw.fill(JSON.stringify({ ...base, inputModalities: ["text", "audio", "image"] }));
+  await expect(enable).toHaveAttribute("aria-pressed", "true");
+  await disable.click();
+  expect(JSON.parse(await raw.inputValue())).toEqual({ ...base, input_modalities: ["text", "audio"] });
+  await raw.fill(JSON.stringify({ ...base, capabilities: { inputModalities: [" text ", "audio"], detail: true } }));
+  await expect(panel).toContainText("输入类型：text, audio");
+  await enable.click();
+  await expect(panel).toContainText("输入类型：text, audio, image");
+  await panel.getByRole("button", { name: "自动识别" }).click();
+  await expect(panel).toContainText("保存后重新识别");
+  await dialog.getByRole("button", { name: "保存模型" }).click();
+  await expect(dialog).toHaveCount(0);
+  const saved = state.upserts[0].model as JsonObject;
+  expect(saved.defaultReasoningEffort).toBe("high");
+  expect(saved.capabilities).toEqual({ ...base, capabilities: { detail: true } });
+});
+
 test("只修改默认推理仍继承全部官方档位并能重复保存", async ({ page }) => {
   const state = await installMockRuntime(page);
   const model = state.models.find((item) => item.slug === "gpt-6-sol");

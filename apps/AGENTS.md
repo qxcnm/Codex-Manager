@@ -30,9 +30,9 @@ their tests/configuration.
   and `.glass-card` for main content surfaces.
 - Always respect `body.low-transparency`: when active, blur and mesh gradients
   must be disabled in favor of solid colors using `var(--card-solid)`.
-- Theme handling uses `next-themes` with 12 supported themes:
-  `tech`, `dark`, `dark-one`, `business`, `mint`, `sunset`, `grape`, `ocean`,
-  `forest`, `rose`, `slate`, and `aurora`.
+- Theme handling uses `next-themes` with 8 supported themes:
+  `tech`, `cyberpunk`, `orbit`, `paper`, `graphite`, `grove`, `iris`, and `mono`.
+  Keep legacy ID mappings in `appearance.ts` and `app_settings/ui.rs` aligned.
 - Keep theme labels, defaults, app settings, and CSS variables synchronized when
   adding or renaming a theme.
 

@@ -21,7 +21,10 @@ async function openSettings(page: Page, locale = "zh-CN") {
   } }));
   await page.route(/\/api\/rpc\/?(?:\?.*)?$/, (route) => {
     const { id, method, params } = route.request().postDataJSON();
-    if (method === "appSettings/set") writes.push(params);
+    if (method === "appSettings/set") {
+      writes.push(params);
+      if (typeof params?.theme === "string") settings.theme = params.theme;
+    }
     const results: Record<string, unknown> = {
       "appSettings/get": settings, "appSettings/set": settings,
       initialize: { codexHome: "C:/Test/.codex", userAgent: "codex_cli_rs/0.1.19", platformFamily: "windows", platformOs: "windows" },
@@ -42,6 +45,37 @@ async function openSettings(page: Page, locale = "zh-CN") {
 
 const search = (page: Page, name = "搜索设置") => page.getByRole("combobox", { name, exact: true });
 const row = (page: Page, target: string) => page.locator(`[data-setting-target="${target}"]`);
+
+test("appearance shortcut opens the cached settings gallery and saves the full theme", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const writes = await openSettings(page);
+  await page.getByRole("link", { name: /聚合\s*API/ }).click();
+  await expect(page).toHaveURL(/\/aggregate-api\/$/);
+  await page.locator(".header-appearance").click();
+  await expect(page).toHaveURL(/\/settings\/$/);
+  const gallery = page.locator(".theme-gallery");
+  await expect(gallery).toBeInViewport();
+  await expect(gallery.getByRole("button")).toHaveCount(8);
+  await expect(gallery.locator(".theme-miniature")).toHaveCount(8);
+  expect((await gallery.locator(".theme-miniature").first().boundingBox())!.width).toBeGreaterThan(100);
+  for (const theme of ["cyberpunk", "orbit", "graphite", "grove", "iris", "mono", "tech", "paper"]) {
+    const button = row(page, `theme-${theme}`).getByRole("button");
+    await button.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => writes).toContainEqual(expect.objectContaining({ theme }));
+    if (theme === "orbit") {
+      await page.screenshot({ path: testInfo.outputPath("gallery.png"), animations: "disabled" });
+    }
+  }
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "paper");
+  await page.locator(".header-appearance").click();
+  await expect(gallery).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(row(page, "theme-paper").getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  expect(await gallery.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
 
 test("keyboard browsing, IME and clearing leave the current panel untouched until selection", async ({ page }) => {
   const writes = await openSettings(page);
@@ -76,9 +110,9 @@ test("keyboard browsing, IME and clearing leave the current panel untouched unti
   await expect(row(page, "sseKeepaliveIntervalMs")).toBeFocused();
   await expect(page.locator("#sse-keepalive-interval-ms")).toBeDisabled();
   await expect(page.locator("#sse-keepalive-enabled")).not.toBeChecked();
-  await input.fill("薄荷绿");
+  await input.fill("青竹庭院");
   await input.press("Enter");
-  await expect(row(page, "theme-mint")).toBeFocused();
+  await expect(row(page, "theme-grove")).toBeFocused();
   await page.keyboard.press("Enter");
   await input.fill("单账号并发上限");
   await input.press("Enter");

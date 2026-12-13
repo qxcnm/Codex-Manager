@@ -308,7 +308,7 @@ PatewayAI 专注于官方高质量模型 API 中继，完整支持 Claude、Code
 - 插件中心：`/plugins/` 路由，内置精选 / 企业私有 / 自定义源市场切换，插件安装、启停、任务、日志、Rhai 对接
 - Skills 与插件：`/skills/` 路由以独立 Tab 管理 Skills 安装和 Codex 插件安装；Skills 可从内置/自定义 GitHub 仓库或 skills.sh 搜索后单独安装，也支持 ZIP、目录导入和安全卸载；Codex 原生 Marketplace 继续负责完整插件安装，系统 Skill 只读；同时只读识别服务运行用户的 `~/.agents/skills`，安装与卸载仍限于原有受管理技能目录
 - 项目启动：桌面端收藏本机目录；Windows / macOS 直接在 ChatGPT Codex App 中打开对应工作区，“会话”通过本机 CLI 继续项目；Web / Docker 不访问设备目录
-- 设置页：统一管理端口、监听地址、代理、请求超时、SSE 保活、主题、自动更新、后台行为
+- 设置页：统一管理端口、监听地址、代理、请求超时、SSE 保活、主题、自动更新、后台行为。打开「外观」可预览和切换 8 套完整主题：企业蓝、赛博朋克、深蓝科技、暖纸、石墨黑金、青竹庭院、极光琉璃、极简黑白。旧配色会自动匹配到相近主题。
 - 本地网关默认“保留账号信息”：只更新 `config.toml`，逐字节保留已有 `auth.json`，不要求 ChatGPT 登录 token。选择“纯 API Key 模式”后，会备份原认证，并将 `auth.json` 改为仅包含 `auth_mode: "apikey"` 和所选平台 Key 的 `OPENAI_API_KEY`。切回保留模式时恢复备份；若认证已在外部修改，则保留外部改动。修改认证前请关闭对应 Codex 桌面端，应用后重启 Codex。`cm` provider 固定使用 `name = "cm"`、`requires_openai_auth = true`，平台 Key 写入 `experimental_bearer_token`。
 
 ### Service 版

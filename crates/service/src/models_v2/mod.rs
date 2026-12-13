@@ -1132,19 +1132,25 @@ mod tests {
             assert_eq!(model.input_modalities, ["text"]);
         }
 
-        let (content, _) = crate::gateway::run_upstream_io(
-            crate::codex_model_catalog::managed_model_catalog_content_async(&storage),
-        )
-        .unwrap()
-        .unwrap();
-        let catalog: Value = serde_json::from_str(&content).unwrap();
-        let exported = catalog["models"]
-            .as_array()
+        let exported_model = || {
+            let (content, _) = crate::gateway::run_upstream_io(
+                crate::codex_model_catalog::managed_model_catalog_content_async(&storage),
+            )
             .unwrap()
-            .iter()
-            .find(|model| model["slug"] == raw.slug)
             .unwrap();
-        assert_eq!(exported["input_modalities"], serde_json::json!(["text"]));
+            let catalog: Value = serde_json::from_str(&content).unwrap();
+            catalog["models"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|model| model["slug"] == raw.slug)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(
+            exported_model()["input_modalities"],
+            serde_json::json!(["text"])
+        );
         assert_eq!(
             storage
                 .get_managed_model_v2(&raw.slug)
@@ -1152,6 +1158,34 @@ mod tests {
                 .unwrap()
                 .capabilities,
             raw.capabilities
+        );
+
+        // An explicit opt-in from the editor must change the live catalog, not just the list.
+        let mut updated = raw.clone();
+        updated.capabilities["input_modalities"] = serde_json::json!(["text", "image"]);
+        storage
+            .upsert_managed_model_v2(&ManagedModelV2Upsert {
+                model: updated,
+                ..Default::default()
+            })
+            .unwrap();
+        let listed = list_with_storage(&storage, false)
+            .unwrap()
+            .items
+            .into_iter()
+            .find(|model| model.slug == raw.slug)
+            .unwrap();
+        assert_eq!(
+            listed.resolved_capabilities.unwrap().input_modalities,
+            ["text", "image"]
+        );
+        assert_eq!(
+            listed.capabilities["output_modalities"],
+            serde_json::json!(["text"])
+        );
+        assert_eq!(
+            exported_model()["input_modalities"],
+            serde_json::json!(["text", "image"])
         );
     }
 

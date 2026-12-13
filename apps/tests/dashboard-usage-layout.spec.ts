@@ -184,7 +184,14 @@ test("dashboard keeps the chart in view on laptops and stacks the overview on ph
   const pool = page.locator(".dashboard-pool-remaining");
   await expect(pool.getByRole("meter", { name: "5小时内" })).toHaveAttribute("aria-valuenow", "56");
   await expect(pool.getByRole("meter", { name: "7天内" })).toHaveAttribute("aria-valuenow", "70.5");
-  await expect(gateway.locator(".gateway-waves")).toBeVisible();
+  await expect(gateway.locator(".gateway-illustration")).toBeVisible();
+  await expect(card.locator(".usage-sparkline")).toHaveCount(2);
+  const fractions = await pool.locator(".pool-track > span").evaluateAll((fills) =>
+    fills.map((fill) => fill.getBoundingClientRect().width / fill.parentElement!.getBoundingClientRect().width),
+  );
+  expect(fractions).toHaveLength(2);
+  expect(fractions[0]).toBeCloseTo(0.56, 2);
+  expect(fractions[1]).toBeCloseTo(0.705, 2);
   await expect(card.locator(".recharts-brush")).toBeVisible();
   await expect(card.locator('[data-slot="chart"]')).toBeInViewport({ ratio: 1 });
   const left = (await gateway.boundingBox())!;
@@ -202,20 +209,22 @@ test("dashboard keeps the chart in view on laptops and stacks the overview on ph
   expect(await page.locator("main").evaluate((main) => main.scrollWidth - main.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test("low transparency shows gateway status on a solid surface without waves", async ({ page }) => {
+test("low transparency shows gateway status on a solid surface without decorative artwork", async ({ page }) => {
   await mockUsageRuntime(page, "tech", "models", { lowTransparency: true });
   await openUsage(page, "tech");
   const surface = page.locator(".gateway-surface");
   await expect(surface.getByRole("heading")).toBeVisible();
   await expect(surface).toHaveCSS("background-image", "none");
-  await expect(surface.locator(".gateway-waves")).toBeHidden();
+  await expect(surface.locator(".gateway-illustration")).toBeHidden();
 });
 
-for (const theme of ["grape", "dark-one"]) {
+for (const theme of ["iris", "graphite"]) {
   test(`empty hourly usage stays compact: ${theme}`, async ({ page }, testInfo) => {
     const queries = await mockUsageRuntime(page, theme, "empty");
     const card = await openUsage(page, theme);
     await expect(page.locator(".pool-gauge")).toHaveText(["--", "--"]);
+    await expect(page.locator(".pool-track > span")).toHaveCount(0);
+    await expect(card.locator(".usage-sparkline")).toHaveCount(0);
     await expect(page.locator(".dashboard-pool-remaining").getByRole("meter")).toHaveCount(0);
     const empty = card.locator('[data-slot="usage-chart-empty"]');
     await expect(empty.getByText("所选区间暂无请求", { exact: true })).toBeVisible();

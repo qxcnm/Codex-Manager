@@ -316,8 +316,8 @@ export function RequestLogTimeline(props: TimelineProps) {
     );
   if (!logs.length)
     return (
-      <div className="flex min-h-52 flex-col items-center justify-center gap-3 px-5 py-10 text-center text-sm text-muted-foreground">
-        <ListFilter className="size-7 opacity-50" />
+      <div className="flex min-h-40 flex-col items-center justify-center gap-2 px-5 py-8 text-center text-sm text-muted-foreground">
+        <ListFilter aria-hidden="true" className="size-11 rounded-xl bg-primary/10 p-2.5 text-primary" />
         <p>
           {!serviceConnected
             ? t("服务未连接，无法获取日志")

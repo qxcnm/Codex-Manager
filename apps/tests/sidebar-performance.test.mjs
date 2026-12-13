@@ -84,12 +84,9 @@ test("command center shell follows every configured theme", async () => {
 });
 
 test("theme palettes and previews stay synchronized", async () => {
-  const [cssSource, themeListSource, previewSource] = await Promise.all([
+  const [cssSource, themeListSource, previewSource, serviceSource] = await Promise.all([
     fs.readFile(path.join(appsRoot, "src", "app", "globals.css"), "utf8"),
-    fs.readFile(
-      path.join(appsRoot, "src", "app", "settings", "settings-page-helpers.ts"),
-      "utf8",
-    ),
+    fs.readFile(path.join(appsRoot, "src", "lib", "appearance.ts"), "utf8"),
     fs.readFile(
       path.join(
         appsRoot,
@@ -101,11 +98,14 @@ test("theme palettes and previews stay synchronized", async () => {
       ),
       "utf8",
     ),
+    fs.readFile(path.join(appsRoot, "../crates/service/src/app_settings/ui.rs"), "utf8"),
   ]);
 
   const themes = [...themeListSource.matchAll(/\{ id: "([^"]+)", name: "[^"]+", color: "(#[0-9a-f]{6})" \}/gi)];
-  assert.equal(themes.length, 12);
+  assert.equal(themes.length, 8);
 
+  const allowed = serviceSource.match(/const VALID_UI_THEMES:[^=]*= &\[([\s\S]*?)\];/)[1];
+  assert.deepEqual(new Set(themes.map(([, id]) => id)), new Set([...allowed.matchAll(/"([^"]+)"/g)].map(([, id]) => id)));
   for (const [, id, color] of themes) {
     const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     assert.match(

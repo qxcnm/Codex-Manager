@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { THEMES } from "../src/lib/appearance";
 import type { ManagedModelV2 } from "../src/types/model-v2";
 
 const fixtureTime = new Date("2026-11-07T10:00:00+08:00");
@@ -170,10 +171,30 @@ const pages = [
 
 test.use({ locale: "zh-CN", timezoneId: "Asia/Shanghai", deviceScaleFactor: 1 });
 
+test("each theme renders its own dashboard surface and sidebar", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1366, height: 860 });
+  await mockVisualRuntime(page, "tech");
+  await page.goto("/");
+  await waitForCompleteChart(page);
+  const surfaces = new Set<string>();
+  const rails = new Set<string>();
+  for (const { id } of THEMES) {
+    await page.locator("html").evaluate((el, theme) => el.setAttribute("data-theme", theme), id);
+    const surface = page.locator("main .gateway-surface");
+    await expect(surface).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`workspace-${id}.png`), animations: "disabled" });
+    surfaces.add(await surface.evaluate((el) => getComputedStyle(el).background));
+    rails.add(await page.locator(".glass-sidebar").first().evaluate((el) => getComputedStyle(el).background));
+    expect(await surface.evaluate((el) => el.scrollWidth - el.clientWidth), id).toBeLessThanOrEqual(1);
+  }
+  expect(surfaces.size).toBe(THEMES.length);
+  expect(rails.size).toBe(THEMES.length);
+});
+
 // Existing shell-layout owns navigation resizing; checkbox-visibility owns
 // component contrast/interaction. This smoke test catches cross-page layout
 // regressions and supplies populated screenshots for a human design review.
-for (const theme of ["grape", "dark-one"]) {
+for (const theme of ["iris", "graphite"]) {
   test(`modern workspace visual review: ${theme}`, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
     const pageErrors: string[] = [];

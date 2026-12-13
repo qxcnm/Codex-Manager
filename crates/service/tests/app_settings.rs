@@ -1080,7 +1080,7 @@ fn app_settings_set_persists_snapshot_and_password_hash() {
         );
         assert_eq!(
             snapshot.get("theme").and_then(|value| value.as_str()),
-            Some("dark")
+            Some("graphite")
         );
         assert_eq!(
             snapshot
@@ -1272,7 +1272,7 @@ fn app_settings_set_persists_snapshot_and_password_hash() {
     });
 }
 
-/// 函数 `app_settings_set_preserves_dark_one_theme`
+/// 函数 `app_settings_maps_dark_one_to_graphite`
 ///
 /// 作者: gaohongshun
 ///
@@ -1284,7 +1284,7 @@ fn app_settings_set_persists_snapshot_and_password_hash() {
 /// # 返回
 /// 无
 #[test]
-fn app_settings_set_preserves_dark_one_theme() {
+fn app_settings_maps_dark_one_to_graphite() {
     with_temp_db(|_| {
         let snapshot = codexmanager_service::app_settings_set(Some(&json!({
             "theme": "dark-one",
@@ -1294,13 +1294,13 @@ fn app_settings_set_preserves_dark_one_theme() {
 
         assert_eq!(
             snapshot.get("theme").and_then(|value| value.as_str()),
-            Some("dark-one")
+            Some("graphite")
         );
 
         let current = codexmanager_service::app_settings_get().expect("get app settings");
         assert_eq!(
             current.get("theme").and_then(|value| value.as_str()),
-            Some("dark-one")
+            Some("graphite")
         );
         assert_eq!(
             current
@@ -1308,6 +1308,38 @@ fn app_settings_set_preserves_dark_one_theme() {
                 .and_then(|value| value.as_str()),
             Some("classic")
         );
+    });
+}
+
+#[test]
+fn app_settings_round_trips_studio_themes_and_rejects_unknown_ids() {
+    with_temp_db(|_| {
+        for (theme, expected) in [
+            ("cyberpunk", "cyberpunk"),
+            ("orbit", "orbit"),
+            ("paper", "paper"),
+            ("tech", "tech"),
+            ("graphite", "graphite"),
+            ("grove", "grove"),
+            ("iris", "iris"),
+            ("mono", "mono"),
+            (" MINT ", "grove"),
+            ("forest", "grove"),
+            ("aurora", "grove"),
+            ("business", "paper"),
+            ("sunset", "paper"),
+            ("rose", "iris"),
+            ("grape", "iris"),
+            ("slate", "mono"),
+            ("ocean", "tech"),
+            ("unrecognized-theme", "tech"),
+        ] {
+            let saved = codexmanager_service::app_settings_set(Some(&json!({ "theme": theme })))
+                .expect("save theme");
+            assert_eq!(saved["theme"], expected);
+            let current = codexmanager_service::app_settings_get().expect("read theme");
+            assert_eq!(current["theme"], expected);
+        }
     });
 }
 
