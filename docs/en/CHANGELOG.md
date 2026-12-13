@@ -5,6 +5,32 @@ It follows Keep a Changelog with a lightweight adaptation for this repository.
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-13
+
+### Models and images
+
+- GPT-6.3 Astra now offers **Persistent** after Ultra and allows it as the default. New and imported models inherit missing reasoning levels from matching catalog entries. Explicit lists, including empty ones, are preserved.
+- For an existing six-level entry, enable Persistent manually if the upstream supports it. Set the platform key to **Follow request**, apply the models and restart a compatible Codex client. The client controls persistent execution.
+- Configure image input per V2 model. `cm-imagegen` now supports MiniMax H3 text-to-image generation (#540).
+
+### Workspace, navigation and startup
+
+- Choose from eight themes. The dashboard shows gateway status, two remaining-quota rings and usage trends. The tray preview adapts to display scaling and available space.
+- Search settings by name, alias or environment variable. Navigate by keyboard, collapse the sidebar on narrow screens and cancel a port edit with Esc.
+- Web reconnects when connectivity returns. Startup makes fewer requests and combines duplicate usage refreshes. SQLite now waits separately for a write lock during initialization to reduce startup failures (#538).
+
+### Accounts, keys and logs
+
+- Account lists load faster, preserve custom names and support searches by notes and tags. Imports split batches by size and report errors by record.
+- Search models when editing keys. Fixed fractional quota conversion. Copying no longer reveals the key; revealed keys hide again after 30 seconds or when leaving the page.
+- Desktop and Web load request details in pages. Expand large fields on demand or copy the complete payload (#542). Open filtered logs from keys and aggregated APIs, or inspect failed requests from the dashboard.
+- Faster SQLite log queries and deep pagination. **On first upgrade**, two indexes are rebuilt. Allow extra startup time and temporary disk space for large logs.
+
+### Gateway and aggregated APIs
+
+- Optionally queue streaming and non-streaming requests separately. This is off by default. Session-bound requests and routes with a single eligible account limited to one concurrent request keep the previous queueing rules. Fixed an unintended five-second queue timeout after restart.
+- Connection tests distinguish failure from unknown results and show available diagnostics. Invalid model sync status no longer prevents the aggregation page from opening.
+
 ## [0.7.6] - 2026-11-26
 
 ### Model catalog and routing
