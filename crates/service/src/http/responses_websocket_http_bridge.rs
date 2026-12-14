@@ -570,9 +570,19 @@ pub(super) async fn run_session(
                 if terminal {
                     if let Some(response) = event.get_mut("response").and_then(Value::as_object_mut)
                     {
-                        response
-                            .entry("output")
-                            .or_insert_with(|| Value::Array(turn.completed_output.clone()));
+                        let use_streamed_output = match response.get("output") {
+                            None | Some(Value::Null) => true,
+                            Some(Value::Array(items)) => {
+                                items.is_empty() && !turn.completed_output.is_empty()
+                            }
+                            _ => false,
+                        };
+                        if use_streamed_output {
+                            response.insert(
+                                "output".into(),
+                                Value::Array(std::mem::take(&mut turn.completed_output)),
+                            );
+                        }
                     }
                 }
                 if !send_event(&mut socket, &event).await {
