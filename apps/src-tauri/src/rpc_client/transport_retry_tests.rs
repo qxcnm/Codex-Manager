@@ -97,6 +97,80 @@ fn requestlog_detail_forwards_desktop_paging_and_legacy_defaults() {
 }
 
 #[test]
+fn gateway_switch_has_a_dedicated_timeout_only_for_apply() {
+    assert_eq!(
+        rpc_io_timeout("codexProfile/applyGateway", None),
+        Duration::from_secs(180)
+    );
+    for method in [
+        "codexProfile/status",
+        "codexProfile/applyGatewayExtra",
+        "account/list",
+    ] {
+        assert_eq!(rpc_io_timeout(method, None), Duration::from_secs(10));
+    }
+}
+
+#[test]
+fn gateway_switch_waits_for_one_slow_apply_response() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind local RPC mock");
+    let addr = listener.local_addr().unwrap();
+    let fallback = TcpListener::bind("127.0.0.1:0").expect("bind fallback");
+    let server_listener = listener.try_clone().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = server_listener.accept().unwrap();
+        let request = read_rpc_request(&mut stream);
+        assert_eq!(request["method"], "codexProfile/applyGateway");
+        assert_eq!(request["params"]["reloadAfterSwitch"], false);
+        std::thread::sleep(Duration::from_secs(11));
+        stream
+            .write_all(response(r#"{"result":{"mode":"gateway"}}"#).as_bytes())
+            .expect("write delayed apply result");
+    });
+    let result = rpc_call_with_sockets(
+        "codexProfile/applyGateway",
+        &addr.to_string(),
+        &[addr, fallback.local_addr().unwrap()],
+        Some(serde_json::json!({ "reloadAfterSwitch": false })),
+    );
+    server.join().unwrap();
+    assert_no_pending_connection(&listener);
+    assert_no_pending_connection(&fallback);
+    assert_eq!(
+        result.expect("must wait past ten seconds")["result"]["mode"],
+        "gateway"
+    );
+}
+
+#[test]
+fn gateway_switch_never_replays_a_sent_request_on_timeout() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind local RPC mock");
+    let addr = listener.local_addr().unwrap();
+    let fallback = TcpListener::bind("127.0.0.1:0").expect("bind fallback");
+    let server_listener = listener.try_clone().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = server_listener.accept().unwrap();
+        assert_eq!(
+            read_rpc_request(&mut stream)["method"],
+            "codexProfile/applyGateway"
+        );
+        std::thread::sleep(Duration::from_millis(300));
+    });
+    let error = rpc_call_with_sockets_and_timeout(
+        "codexProfile/applyGateway",
+        &addr.to_string(),
+        &[addr, fallback.local_addr().unwrap()],
+        None,
+        Duration::from_millis(100),
+    )
+    .expect_err("sent mutation with no response must report an unknown result");
+    server.join().unwrap();
+    assert!(error.starts_with("rpc_result_unknown:"), "{error}");
+    assert_no_pending_connection(&listener);
+    assert_no_pending_connection(&fallback);
+}
+
+#[test]
 fn managed_model_price_sync_uses_a_dedicated_timeout() {
     assert_eq!(
         rpc_io_timeout("apikey/managedModelPriceSyncV2", None),
