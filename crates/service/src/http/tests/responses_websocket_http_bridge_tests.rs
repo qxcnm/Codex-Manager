@@ -53,6 +53,16 @@ fn response_events(round: usize, tools: bool) -> Vec<Value> {
     events
 }
 
+fn streamed_tool_items() -> [Value; 3] {
+    [
+        json!({"type":"reasoning","id":"rs_bridge","summary":[],"status":"completed"}),
+        json!({"type":"function_call","id":"fc_bridge","call_id":"call_ws_lookup",
+            "name":"lookup","arguments":"{}","status":"completed"}),
+        json!({"type":"custom_tool_call","id":"ctc_bridge","call_id":"call_ws_format",
+            "name":"format","input":"weather","status":"completed"}),
+    ]
+}
+
 fn chat_sse(round: usize, tools: bool) -> String {
     let delta = if tools {
         json!({"role":"assistant","tool_calls":[{"index":0,"id":"call_ws_lookup","type":"function","function":{"name":"lookup","arguments":"{\"city\":\"上海\"}"}}]})
@@ -134,6 +144,32 @@ async fn mock_http(
         sse(vec![
             json!({"type":"response.failed","response":{"id":"resp_failed","status":"failed","error":{"code":"mock_failure","message":"mock failed"},"output":[]}}),
         ])
+    } else if state.mode == "failed_after_tool" {
+        sse(vec![
+            json!({"type":"response.output_item.done","output_index":0,"item":streamed_tool_items()[1]}),
+            json!({"type":"response.failed","response":{"id":"resp_failed","status":"failed",
+                "error":{"code":"upstream_stream_read_error","message":"stream interrupted"},"output":[]}}),
+        ])
+    } else if state.mode == "reordered_tools" {
+        let [reasoning, call, _] = streamed_tool_items();
+        sse(vec![
+            json!({"type":"response.output_item.done","output_index":1,"item":call}),
+            json!({"type":"response.output_item.done","output_index":0,"item":reasoning}),
+            json!({"type":"response.output_item.done","output_index":1,"item":call}),
+            json!({"type":"response.completed","response":{"id":"resp_tools","status":"completed","output":[]}}),
+        ])
+    } else if state.mode == "empty_output" && round == 1 {
+        let mut events = vec![
+            json!({"type":"response.created","response":{"id":"resp_bridge_1","status":"in_progress"}}),
+        ];
+        for (index, item) in streamed_tool_items().into_iter().enumerate() {
+            events
+                .push(json!({"type":"response.output_item.done","output_index":index,"item":item}));
+        }
+        events.push(json!({"type":"response.completed","response":{
+            "id":"resp_bridge_1","status":"completed","output":[]
+        }}));
+        sse(events)
     } else if state.mode == "stall" || state.mode == "truncated" {
         sse(vec![
             json!({"type":"response.created","response":{"id":"resp_stall","status":"in_progress"}}),
@@ -203,12 +239,11 @@ async fn start_mock(
     (addr, state, captures, task)
 }
 
-fn seed_aggregate(storage: &Storage, addr: &str, protocol: &str, rotation: &str) {
-    insert_api_key_record(storage, PLATFORM_KEY, rotation, None);
+fn seed_aggregate_route(storage: &Storage, addr: &str, protocol: &str, source_id: &str) {
     let now = chrono::Utc::now().timestamp();
     storage
         .insert_aggregate_api(&AggregateApi {
-            id: "agg_ws_bridge".into(),
+            id: source_id.into(),
             provider_type: if protocol == "messages" {
                 "claude"
             } else {
@@ -248,13 +283,13 @@ fn seed_aggregate(storage: &Storage, addr: &str, protocol: &str, rotation: &str)
         })
         .unwrap();
     storage
-        .upsert_aggregate_api_secret("agg_ws_bridge", "mock-source-secret")
+        .upsert_aggregate_api_secret(source_id, "mock-source-secret")
         .unwrap();
     let mut model = storage.get_managed_model_v2("gpt-6-luna").unwrap().unwrap();
     model.routes = vec![ModelRouteV2 {
         id: String::new(),
         source_kind: "aggregate_api".into(),
-        source_id: "agg_ws_bridge".into(),
+        source_id: source_id.into(),
         upstream_model: "mock-model".into(),
         enabled: true,
         priority: 0,
@@ -299,7 +334,18 @@ async fn connect_bridge_with_limits(
     oneshot::Sender<()>,
     tokio::task::JoinHandle<()>,
 ) {
-    seed_aggregate(storage, addr, protocol, rotation);
+    insert_api_key_record(storage, PLATFORM_KEY, rotation, None);
+    seed_aggregate_route(storage, addr, protocol, "agg_ws_bridge");
+    connect_seeded_bridge(limits).await
+}
+
+async fn connect_seeded_bridge(
+    limits: Option<crate::http::middleware::RequestLimits>,
+) -> (
+    ClientSocket,
+    oneshot::Sender<()>,
+    tokio::task::JoinHandle<()>,
+) {
     tokio::task::spawn_blocking(crate::gateway::reload_runtime_config_from_env)
         .await
         .unwrap();
@@ -445,12 +491,13 @@ async fn tools_and_history_case(protocol: &'static str, rotation: &str) {
     send(&mut socket,json!({"type":"response.create","model":"gpt-6-luna","stream":false,"previous_response_id":warmup["response"]["id"],"input":"look up the city","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}]})).await;
     let first = terminal(&mut socket).await;
     assert_eq!(first["type"], "response.completed");
-    let tool = first["response"]["output"]
+    let mut calls = first["response"]["output"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["type"] == "function_call")
-        .expect("tool call survives conversion");
+        .filter(|item| item["type"] == "function_call");
+    let tool = calls.next().expect("tool call survives conversion");
+    assert!(calls.next().is_none(), "duplicate tool call in completion");
     assert_eq!(tool["call_id"], "call_ws_lookup");
     assert_eq!(
         serde_json::from_str::<Value>(tool["arguments"].as_str().unwrap()).unwrap(),
@@ -475,6 +522,19 @@ async fn tools_and_history_case(protocol: &'static str, rotation: &str) {
     assert!(second.to_string().contains("桥接成功"));
     let followup = captures.recv().await.unwrap();
     assert_eq!(followup.method, "POST");
+    if protocol == "responses" {
+        assert_eq!(
+            followup.body["input"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(
+                    |item| item["type"] == "function_call" && item["call_id"] == "call_ws_lookup"
+                )
+                .count(),
+            1
+        );
+    }
     for value in [
         "warmup context",
         "look up the city",
@@ -504,6 +564,144 @@ async fn tools_and_history_case(protocol: &'static str, rotation: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn responses_websocket_http_bridge_responses_preserves_warmup_tools_and_history() {
     tools_and_history_case("responses", crate::apikey_profile::ROTATION_AGGREGATE_API).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn responses_websocket_http_bridge_replays_streamed_tools_with_empty_output() {
+    let _guard = crate::test_env_guard();
+    let db = new_test_db_path("codexmanager-ws-http-empty-output");
+    let storage = init_test_storage(&db);
+    let _db = EnvGuard::set("CODEXMANAGER_DB_PATH", db.to_str().unwrap());
+    let (addr, mock, mut captures, upstream) = start_mock("responses", "empty_output").await;
+    let (mut socket, signal, server) = connect_bridge(
+        &storage,
+        &addr,
+        "responses",
+        crate::apikey_profile::ROTATION_HYBRID,
+    )
+    .await;
+    check_empty_output_history(&mut socket, &mut captures, "/v1/responses").await;
+    assert_eq!(mock.calls.load(Ordering::SeqCst), 2);
+    shutdown(socket, signal, server, upstream).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn responses_websocket_http_bridge_replays_empty_output_on_same_hybrid_account() {
+    let _guard = crate::test_env_guard();
+    let db = new_test_db_path("codexmanager-ws-http-account-empty-output");
+    let storage = init_test_storage(&db);
+    let _db = EnvGuard::set("CODEXMANAGER_DB_PATH", db.to_str().unwrap());
+    let (addr, mock, mut captures, upstream) = start_mock("responses", "empty_output").await;
+    let base = format!("http://{addr}/backend-api/codex");
+    let _upstream = EnvGuard::set("CODEXMANAGER_UPSTREAM_BASE_URL", &base);
+    let _fallback = EnvGuard::set("CODEXMANAGER_UPSTREAM_FALLBACK_BASE_URL", &base);
+    insert_api_key_record(
+        &storage,
+        PLATFORM_KEY,
+        crate::apikey_profile::ROTATION_HYBRID,
+        Some(base),
+    );
+    storage
+        .update_api_key_model_config("gk_proxy_runtime_ws", Some("gpt-6-sol"), None, None)
+        .unwrap();
+    insert_account_and_token(&storage);
+    let (mut socket, signal, server) = connect_seeded_bridge(None).await;
+    check_empty_output_history(&mut socket, &mut captures, "/backend-api/codex/responses").await;
+    assert_eq!(mock.calls.load(Ordering::SeqCst), 2);
+    shutdown(socket, signal, server, upstream).await;
+}
+
+async fn check_empty_output_history(
+    socket: &mut ClientSocket,
+    captures: &mut tokio::sync::mpsc::UnboundedReceiver<Capture>,
+    expected_path: &str,
+) {
+    let user = json!({"type":"message","role":"user","content":[
+        {"type":"input_text","text":"look up and format the weather"}
+    ]});
+    send(
+        socket,
+        json!({"type":"response.create","model":"mock-model","input":[user]}),
+    )
+    .await;
+    let first = terminal(socket).await;
+    assert_eq!(first["type"], "response.completed");
+    let items = streamed_tool_items();
+    assert_eq!(first["response"]["output"], json!(items));
+    let first_capture = captures.recv().await.unwrap();
+    assert_eq!(first_capture.method, "POST");
+    assert_eq!(first_capture.path, expected_path);
+
+    let results = json!([
+        {"type":"function_call_output","call_id":"call_ws_lookup","output":"sunny"},
+        {"type":"custom_tool_call_output","call_id":"call_ws_format","output":"formatted"}
+    ]);
+    send(
+        socket,
+        json!({"type":"response.create","model":"mock-model",
+            "previous_response_id":first["response"]["id"],"input":results}),
+    )
+    .await;
+    assert_eq!(terminal(socket).await["type"], "response.completed");
+    let followup = captures.recv().await.unwrap();
+    assert_eq!(followup.method, "POST");
+    assert_eq!(followup.path, expected_path);
+    assert!(followup.body.get("previous_response_id").is_none());
+    assert_eq!(
+        followup.body["input"],
+        json!([user, items[0], items[1], items[2], results[0], results[1]])
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn responses_websocket_http_bridge_replays_ordered_tools_across_upstreams() {
+    let _guard = crate::test_env_guard();
+    let db = new_test_db_path("codexmanager-ws-http-reordered-tools");
+    let storage = init_test_storage(&db);
+    let _db = EnvGuard::set("CODEXMANAGER_DB_PATH", db.to_str().unwrap());
+    let (addr, mock, mut captures, upstream) = start_mock("responses", "reordered_tools").await;
+    let (mut socket, signal, server) = connect_bridge(
+        &storage,
+        &addr,
+        "responses",
+        crate::apikey_profile::ROTATION_HYBRID,
+    )
+    .await;
+    send(
+        &mut socket,
+        json!({"type":"response.create","model":"mock-model","input":"check weather"}),
+    )
+    .await;
+    let first = terminal(&mut socket).await;
+    let [reasoning, call, _] = streamed_tool_items();
+    assert_eq!(first["response"]["output"], json!([reasoning, call]));
+    assert_eq!(captures.recv().await.unwrap().path, "/v1/responses");
+
+    // Route the same socket's next turn to a different Chat Completions server.
+    let (chat_addr, chat, mut chat_captures, chat_upstream) = start_mock("chat", "text").await;
+    seed_aggregate_route(&storage, &chat_addr, "chat", "agg_ws_chat");
+    send(
+        &mut socket,
+        json!({"type":"response.create","model":"mock-model",
+            "previous_response_id":first["response"]["id"],
+            "input":[{"type":"function_call_output","call_id":"call_ws_lookup","output":"sunny"}]}),
+    )
+    .await;
+    assert_eq!(terminal(&mut socket).await["type"], "response.completed");
+    assert_eq!(mock.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(chat.calls.load(Ordering::SeqCst), 1);
+    let followup = chat_captures.recv().await.unwrap();
+    assert_eq!(followup.path, "/v1/chat/completions");
+    let messages = followup.body["messages"].as_array().unwrap();
+    assert_eq!(messages[1]["tool_calls"].as_array().unwrap().len(), 1);
+    assert_eq!(messages[1]["tool_calls"][0]["id"], "call_ws_lookup");
+    assert_eq!(
+        messages[2],
+        json!({"role":"tool","tool_call_id":"call_ws_lookup","content":"sunny"})
+    );
+    shutdown(socket, signal, server, upstream).await;
+    chat_upstream.abort();
+    let _ = chat_upstream.await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -757,7 +955,7 @@ async fn responses_websocket_http_bridge_revalidates_key_and_rejects_unknown_his
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn responses_websocket_http_bridge_reports_failed_and_truncated_streams() {
     let _guard = crate::test_env_guard();
-    for mode in ["failed", "truncated"] {
+    for mode in ["failed", "truncated", "failed_after_tool"] {
         let db = new_test_db_path("codexmanager-ws-http-error");
         let storage = init_test_storage(&db);
         let _db = EnvGuard::set("CODEXMANAGER_DB_PATH", db.to_str().unwrap());
@@ -774,6 +972,11 @@ async fn responses_websocket_http_bridge_reports_failed_and_truncated_streams() 
             json!({"type":"response.create","model":"gpt-6-luna","input":"trigger failure"}),
         )
         .await;
+        if mode == "failed_after_tool" {
+            let tool = next_event(&mut socket).await;
+            assert_eq!(tool["type"], "response.output_item.done");
+            assert_eq!(tool["item"]["call_id"], "call_ws_lookup");
+        }
         loop {
             let event = next_event(&mut socket).await;
             assert_ne!(
@@ -781,6 +984,20 @@ async fn responses_websocket_http_bridge_reports_failed_and_truncated_streams() 
                 "failure cannot become success"
             );
             if event["type"] == "error" || event["type"] == "response.failed" {
+                if mode == "failed_after_tool" {
+                    assert_eq!(event["type"], "response.failed");
+                    assert_eq!(event["response"]["output"], json!([]));
+                    send(
+                        &mut socket,
+                        json!({"type":"response.create","model":"mock-model",
+                        "previous_response_id":"resp_failed","input":"retry"}),
+                    )
+                    .await;
+                    assert_eq!(
+                        next_event(&mut socket).await["error"]["code"],
+                        "responses_websocket_context_rebase_failed"
+                    );
+                }
                 break;
             }
         }
