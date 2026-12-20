@@ -147,6 +147,26 @@ fn prepare_turn(
     })
 }
 
+struct CompletedOutputItem {
+    index: Option<u64>,
+    item: Value,
+    bytes: usize,
+}
+
+impl CompletedOutputItem {
+    fn matches(&self, index: Option<u64>, item: &Value) -> bool {
+        if let (Some(old), Some(new)) = (self.index, index) {
+            return old == new;
+        }
+        // Without an index, only merge snapshots with a stable identity.
+        ["id", "call_id"].into_iter().any(|key| {
+            item[key]
+                .as_str()
+                .is_some_and(|id| !id.is_empty() && self.item[key] == id)
+        })
+    }
+}
+
 struct ActiveTurn {
     events: mpsc::Receiver<Result<Value, WsSessionError>>,
     worker: tokio::task::JoinHandle<()>,
@@ -154,7 +174,7 @@ struct ActiveTurn {
     input: Value,
     previous_response_id: Option<String>,
     response_id: String,
-    completed_output: Vec<Value>,
+    completed_output: Vec<CompletedOutputItem>,
     completed_output_bytes: usize,
     output_cache_overflow: bool,
     sequence_number: u64,
@@ -201,25 +221,71 @@ impl ActiveTurn {
         if let Some(sequence) = event.get("sequence_number").and_then(Value::as_u64) {
             self.sequence_number = self.sequence_number.max(sequence.saturating_add(1));
         }
-        if event.get("type").and_then(Value::as_str) == Some("response.output_item.done") {
-            if let Some(item) = event.get("item") {
-                if responses_websocket_control::is_retained_interrupted_output(item) {
-                    if !self.output_cache_overflow {
-                        let bytes = serde_json::to_vec(item).map_or(usize::MAX, |body| body.len());
-                        if self.completed_output.len() >= MAX_RETAINED_OUTPUT_ITEMS
-                            || self.completed_output_bytes.saturating_add(bytes)
-                                > MAX_RETAINED_OUTPUT_BYTES
-                        {
-                            self.output_cache_overflow = true;
-                            self.completed_output.clear();
-                            self.completed_output_bytes = 0;
-                        } else {
-                            self.completed_output_bytes += bytes;
-                            self.completed_output.push(item.clone());
-                        }
-                    }
-                }
-            }
+        if self.output_cache_overflow
+            || event.get("type").and_then(Value::as_str) != Some("response.output_item.done")
+        {
+            return;
+        }
+        let Some(item) = event.get("item").filter(|item| item.is_object()) else {
+            return;
+        };
+        if !responses_websocket_control::is_retained_interrupted_output(item) {
+            return;
+        }
+        let index = event
+            .get("output_index")
+            .and_then(Value::as_u64)
+            .or_else(|| item.get("index").and_then(Value::as_u64));
+        let at_capacity = self.completed_output.len() >= MAX_RETAINED_OUTPUT_ITEMS;
+        let existing = self
+            .completed_output
+            .iter_mut()
+            .find(|entry| entry.matches(index, item));
+        let bytes = serde_json::to_vec(item).map_or(usize::MAX, |body| body.len());
+        let old_bytes = existing.as_ref().map_or(0, |entry| entry.bytes);
+        let total = (self.completed_output_bytes - old_bytes).saturating_add(bytes);
+        if (existing.is_none() && at_capacity) || total > MAX_RETAINED_OUTPUT_BYTES {
+            self.output_cache_overflow = true;
+            self.completed_output.clear();
+            self.completed_output_bytes = 0;
+            return;
+        }
+        self.completed_output_bytes = total;
+        if let Some(entry) = existing {
+            entry.index = index.or(entry.index);
+            entry.item.clone_from(item);
+            entry.bytes = bytes;
+        } else {
+            self.completed_output.push(CompletedOutputItem {
+                index,
+                item: item.clone(),
+                bytes,
+            });
+        }
+    }
+
+    fn take_completed_output(&mut self) -> Vec<Value> {
+        // Sparse indices must not allocate gaps. Keep unindexed items in arrival order.
+        let mut items = std::mem::take(&mut self.completed_output);
+        self.completed_output_bytes = 0;
+        items.sort_by_key(|entry| (entry.index.is_none(), entry.index));
+        items.into_iter().map(|entry| entry.item).collect()
+    }
+
+    fn backfill_terminal_output(&mut self, event: &mut Value) {
+        if self.output_cache_overflow || !can_remember_terminal(event) {
+            return;
+        }
+        let Some(response) = event.get_mut("response").and_then(Value::as_object_mut) else {
+            return;
+        };
+        let use_streamed_output = match response.get("output") {
+            None | Some(Value::Null) => true,
+            Some(Value::Array(items)) => items.is_empty() && !self.completed_output.is_empty(),
+            _ => false,
+        };
+        if use_streamed_output {
+            response.insert("output".into(), Value::Array(self.take_completed_output()));
         }
     }
 }
@@ -443,13 +509,15 @@ pub(super) async fn run_session(
                 };
                 match message {
                     ClientMessage::Interrupt => {
-                        let Some(turn) = active.take() else { continue };
+                        let Some(mut turn) = active.take() else {
+                            continue;
+                        };
                         turn.worker.abort();
                         let accepted = json!({"type":"response.interrupt.accepted", "response_id":turn.response_id, "sequence_number":turn.sequence_number});
                         let terminal = json!({
                             "type":"response.incomplete", "sequence_number":turn.sequence_number.saturating_add(1),
                             "response":{"id":turn.response_id, "object":"response", "status":"incomplete",
-                                "output":turn.completed_output, "incomplete_details":{"reason":"interrupted"}}
+                                "output":turn.take_completed_output(), "incomplete_details":{"reason":"interrupted"}}
                         });
                         // Only completed items already delivered to this socket
                         // survive cancellation; unobserved/partial calls never do.
@@ -568,12 +636,7 @@ pub(super) async fn run_session(
                 turn.observe(&event);
                 let terminal = is_terminal_event(&event);
                 if terminal {
-                    if let Some(response) = event.get_mut("response").and_then(Value::as_object_mut)
-                    {
-                        response
-                            .entry("output")
-                            .or_insert_with(|| Value::Array(turn.completed_output.clone()));
-                    }
+                    turn.backfill_terminal_output(&mut event);
                 }
                 if !send_event(&mut socket, &event).await {
                     return;
@@ -669,31 +732,76 @@ mod tests {
         assert!(can_remember_terminal(&done));
     }
 
-    #[tokio::test]
-    async fn responses_websocket_http_bridge_bounds_interrupted_output_history() {
-        let turn = PreparedBridgeTurn {
-            body: Bytes::new(),
-            input: Value::Null,
-            previous_response_id: None,
-            warmup: false,
-            model: None,
-        };
+    fn test_active_turn() -> ActiveTurn {
         let (_, events) = mpsc::channel(BRIDGE_EVENT_BUFFER);
-        let mut active = ActiveTurn {
+        ActiveTurn {
             events,
             worker: tokio::spawn(std::future::pending()),
             delivery_confirmation: crate::http::gateway_request::WebSocketDeliveryGate::new().0,
-            input: turn.input,
+            input: Value::Null,
             previous_response_id: None,
             response_id: "resp_limit".into(),
             completed_output: vec![],
             completed_output_bytes: 0,
             output_cache_overflow: false,
             sequence_number: 0,
-        };
-        for index in 0..=MAX_RETAINED_OUTPUT_ITEMS {
+        }
+    }
+
+    #[tokio::test]
+    async fn responses_websocket_http_bridge_backfills_only_recoverable_output() {
+        let item = json!({"type":"function_call","call_id":"call_1","status":"completed"});
+        for original in [
+            json!({"type":"error","response":{}}),
+            json!({"type":"response.failed","response":{"output":null}}),
+            json!({"type":"response.incomplete","response":{"output":[],
+                "incomplete_details":{"reason":"max_output_tokens"}}}),
+            json!({"type":"response.completed","response":{"output":[{"id":"authoritative"}]}}),
+        ] {
+            let mut active = test_active_turn();
+            active.observe(&json!({"type":"response.output_item.done","item":item}));
+            let mut event = original.clone();
+            active.backfill_terminal_output(&mut event);
+            assert_eq!(event, original);
+        }
+        for mut event in [
+            json!({"type":"response.completed","response":{}}),
+            json!({"type":"response.completed","response":{"output":null}}),
+            json!({"type":"response.incomplete","response":{"output":[],
+                "incomplete_details":{"reason":"interrupted"}}}),
+        ] {
+            let mut active = test_active_turn();
+            active.observe(&json!({"type":"response.output_item.done","item":item}));
+            active.backfill_terminal_output(&mut event);
+            assert_eq!(event["response"]["output"], json!([item]));
+        }
+    }
+
+    #[tokio::test]
+    async fn responses_websocket_http_bridge_preserves_unindexed_order_and_latest_snapshot() {
+        let mut active = test_active_turn();
+        let first = json!({"type":"function_call","call_id":"call_1","arguments":"{}"});
+        let last = json!({"type":"message","id":"msg_1"});
+        let updated = json!({"type":"function_call","call_id":"call_1","arguments":"{\"n\":1}"});
+        for item in [&first, &last, &updated] {
+            active.observe(&json!({"type":"response.output_item.done","item":item}));
+        }
+        assert_eq!(active.take_completed_output(), vec![updated, last]);
+    }
+
+    #[tokio::test]
+    async fn responses_websocket_http_bridge_bounds_interrupted_output_history() {
+        let mut active = test_active_turn();
+        for index in 0..MAX_RETAINED_OUTPUT_ITEMS {
             active.observe(&json!({"type":"response.output_item.done","sequence_number":u64::MAX,"item":{"id":format!("fc_{index}"),"type":"function_call","status":"completed","call_id":format!("call_{index}"),"name":"lookup","arguments":"{}"}}));
         }
+        let bytes = active.completed_output_bytes;
+        active.observe(&json!({"type":"response.output_item.done","item":{"id":"fc_0","type":"function_call","status":"completed","call_id":"call_0","name":"lookup","arguments":"{}"}}));
+        assert!(!active.output_cache_overflow);
+        assert_eq!(active.completed_output_bytes, bytes);
+        active.observe(
+            &json!({"type":"response.output_item.done","item":{"type":"message","id":"overflow"}}),
+        );
         assert!(active.output_cache_overflow);
         assert!(active.completed_output.is_empty());
         assert_eq!(active.sequence_number.saturating_add(1), u64::MAX);
