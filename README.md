@@ -234,6 +234,8 @@ If this project has helped you, donations are welcome!
 
 ## Feature Overview
 
+- [Service Health](docs/en/report/service-health-dashboard.md) shows [OpenAI’s official status](https://status.openai.com/) separately from local request statistics and administrator network checks.
+- [Service health and network diagnostics](docs/en/report/service-health-dashboard.md) lets administrators compare direct and proxied DoH, TCP, TLS and HTTPS from the service host and check for Fake-IP, DNS poisoning and unexpected DNS redirects without calling a model.
 - Account pool management: groups, tags, ordering, notes, ban recognition, and ban filtering.
 - [Experimental BPS forwarding](docs/en/bps-forwarding.md): built-in independent authorization and per-account or selected-account batch switches; disabled by default.
 - Batch import/export: multi-file import, recursive JSON folder import on desktop, and per-account single-file export.

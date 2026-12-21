@@ -2,6 +2,18 @@ import type { WebCommandDescriptor } from "./shared";
 
 export function createServiceHealthWebCommands(): Record<string, WebCommandDescriptor> {
   return {
+    service_health_diagnose: {
+      rpcMethod: "serviceHealth/diagnose",
+      mapParams: (params) => ({
+        international: params?.international,
+        includeConfigured: params?.includeConfigured,
+        customDoh: params?.customDoh,
+      }),
+    },
+    service_health_official_status: {
+      rpcMethod: "serviceHealth/officialStatus",
+      mapParams: () => ({}),
+    },
     service_health_summary: {
       rpcMethod: "serviceHealth/summary",
       mapParams: () => ({}),

@@ -41,6 +41,8 @@ macro_rules! invoke_handler {
             crate::commands::dashboard::service_dashboard_admin_usage_summary,
             crate::commands::dashboard::service_dashboard_member_summary,
             crate::commands::service_health::service_health_summary,
+            crate::commands::service_health::service_health_official_status,
+            crate::commands::service_health::service_health_diagnose,
             crate::commands::service_health::service_health_report,
             crate::commands::service_health::service_health_resolve,
             crate::commands::quota::service_quota_overview,

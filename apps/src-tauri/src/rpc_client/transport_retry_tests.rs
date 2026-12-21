@@ -97,6 +97,63 @@ fn requestlog_detail_forwards_desktop_paging_and_legacy_defaults() {
 }
 
 #[test]
+fn service_health_official_status_uses_selected_service_without_options() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let request = read_rpc_request(&mut stream);
+        assert_eq!(request["method"], "serviceHealth/officialStatus");
+        assert!(request["params"].is_null());
+        stream
+            .write_all(response(r#"{"result":{"indicator":"minor"}}"#).as_bytes())
+            .unwrap();
+    });
+    let reply = tauri::async_runtime::block_on(
+        crate::commands::service_health::service_health_official_status(Some(addr)),
+    )
+    .unwrap();
+    server.join().unwrap();
+    assert_eq!(reply["result"]["indicator"], "minor");
+}
+
+#[test]
+fn service_health_diagnosis_forwards_options_without_replay() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let socket = listener.try_clone().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = socket.accept().unwrap();
+        let request = read_rpc_request(&mut stream);
+        assert_eq!(request["method"], "serviceHealth/diagnose");
+        assert_eq!(
+            request["params"],
+            serde_json::json!({
+                "international": true,
+                "includeConfigured": false,
+                "customDoh": "https://example.org/dns-query"
+            })
+        );
+        stream
+            .write_all(response(r#"{"result":{"targets":[]}}"#).as_bytes())
+            .unwrap();
+    });
+    let reply = tauri::async_runtime::block_on(
+        crate::commands::service_health::service_health_diagnose(
+            Some(addr),
+            true,
+            false,
+            Some("https://example.org/dns-query".into()),
+        ),
+    )
+    .unwrap();
+    server.join().unwrap();
+    assert_eq!(reply["result"]["targets"], serde_json::json!([]));
+    assert!(rpc_io_timeout("serviceHealth/diagnose", None) > Duration::from_secs(15));
+    assert_no_pending_connection(&listener);
+}
+
+#[test]
 fn managed_model_price_sync_uses_a_dedicated_timeout() {
     assert_eq!(
         rpc_io_timeout("apikey/managedModelPriceSyncV2", None),

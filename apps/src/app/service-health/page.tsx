@@ -4,7 +4,9 @@ import { useState } from "react";
 import { HeartPulse, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, PageWorkspace } from "@/components/layout/page-workspace";
+import { OfficialStatusPanel } from "@/components/service-health/official-status";
 import { HealthProviderCard } from "@/components/service-health/provider-card";
+import { NetworkDiagnosisPanel } from "@/components/service-health/network-diagnosis";
 import { HealthReportDialog } from "@/components/service-health/report-dialog";
 import { PROVIDER_LABELS, REGION_LABELS, SYMPTOM_LABELS } from "@/components/service-health/health-labels";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,7 +21,7 @@ import { useI18n } from "@/lib/i18n/provider";
 
 export default function ServiceHealthPage() {
   const { t, locale } = useI18n();
-  const { summary, report, resolve, enabled, isServiceReady } = useServiceHealth();
+  const { official, summary, report, resolve, enabled, isServiceReady, diagnosisKey, addr } = useServiceHealth();
   const [reportOpen, setReportOpen] = useState(false);
   const data = summary.data;
   const time = (ts: number) => new Date(ts * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
@@ -29,13 +31,19 @@ export default function ServiceHealthPage() {
   };
   return (
     <PageWorkspace>
-      <PageHeader title={t("服务健康")} description={t("查看本服务所有用户的请求概况与异常反馈。")}
+      <PageHeader title={t("服务健康")}
         actions={<>
-          <Button variant="outline" disabled={!enabled || summary.isFetching} onClick={() => void summary.refetch()}><RefreshCw data-icon="inline-start" />{t("刷新")}</Button>
+          <Button variant="outline" disabled={!enabled || summary.isFetching} onClick={() => { void summary.refetch(); if (!official.isFetching) void official.refetch(); }}><RefreshCw data-icon="inline-start" />{t("刷新")}</Button>
           <Button disabled={!enabled} onClick={() => setReportOpen(true)}><HeartPulse data-icon="inline-start" />{t("报告异常")}</Button>
         </>}
-        meta={<><Badge variant="outline">{t("本服务内共享")}</Badge><Badge variant="secondary">{t("最近 60 分钟")}</Badge></>}
       />
+      {enabled && <OfficialStatusPanel data={official.isError ? undefined : official.data} pending={official.isPending} />}
+      {diagnosisKey && <NetworkDiagnosisPanel key={diagnosisKey} addr={addr} enabled={enabled} />}
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-sm font-semibold">{t("本服务请求统计")}</h3>
+        <Badge variant="outline">{t("本服务内共享")}</Badge>
+        <Badge variant="secondary">{t("最近 60 分钟")}</Badge>
+      </div>
       <Alert>
         <AlertTitle>{t("共享统计，保护请求隐私")}</AlertTitle>
         <AlertDescription>{t("仅展示汇总数字，不公开账号、密钥、请求内容或原始错误。单个服务的样本不能代表官方或全球状态。")}</AlertDescription>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAppSession } from "@/hooks/useAppSession";
+import { isAdminRole, useAppSession } from "@/hooks/useAppSession";
 import { useDesktopPageActive } from "@/hooks/useDesktopPageActive";
 import { serviceHealthClient } from "@/lib/api/service-health-client";
 import { useAppStore } from "@/lib/store/useAppStore";
@@ -23,6 +23,14 @@ export function useServiceHealth() {
     refetchInterval: enabled ? 15_000 : false,
     retry: 1,
   });
+  const official = useQuery({
+    queryKey: ["openai-status", ...queryKey],
+    queryFn: () => serviceHealthClient.officialStatus(addr),
+    enabled,
+    staleTime: 60_000,
+    refetchInterval: enabled ? 60_000 : false,
+    retry: false,
+  });
   const invalidate = () => queryClient.invalidateQueries({ queryKey });
   const report = useMutation({
     mutationFn: (input: ServiceHealthReportInput) => serviceHealthClient.report(input, addr),
@@ -32,5 +40,6 @@ export function useServiceHealth() {
     mutationFn: (id: string) => serviceHealthClient.resolve(id, addr),
     onSuccess: invalidate,
   });
-  return { summary, report, resolve, enabled, isServiceReady };
+  const diagnosisKey = isServiceReady && isAdminRole(session?.role) ? JSON.stringify(queryKey) : null;
+  return { official, summary, report, resolve, enabled, isServiceReady, diagnosisKey, addr };
 }
