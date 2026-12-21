@@ -4,6 +4,8 @@ pub(crate) fn is_async_method(method: &str) -> bool {
     matches!(
         method,
         "account/login/start"
+            | "serviceHealth/officialStatus"
+            | "serviceHealth/diagnose"
             | "account/bps/login/start"
             | "account/login/complete"
             | "codexProfile/applyDirectAccount"
@@ -66,6 +68,16 @@ pub(crate) async fn try_handle_network_request_async(
             req,
             super::value_or_error::<()>(Err(error)),
         )));
+    }
+    if req.method == "serviceHealth/officialStatus" {
+        let result = super::as_json(crate::service_health::official::snapshot().await);
+        return Some(JsonRpcMessage::Response(super::response(req, result)));
+    }
+    if req.method == "serviceHealth/diagnose" {
+        let result = super::value_or_error(
+            crate::service_health::network::diagnose(req.params.as_ref()).await,
+        );
+        return Some(JsonRpcMessage::Response(super::response(req, result)));
     }
     if req.method == "gateway/codexLatestVersion/get" {
         let result =
@@ -392,6 +404,7 @@ mod tests {
         crate::storage_helpers::initialize_storage().unwrap();
         let actor = crate::RpcActor::from_parts(Some("member"), Some("fixture-member"));
         for method in [
+            "serviceHealth/diagnose",
             "account/login/start",
             "account/login/complete",
             "account/read",

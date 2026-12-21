@@ -221,6 +221,7 @@ fn permission_denied(method: &str) -> String {
 
 const MEMBER_METHOD_ALLOWLIST: &[&str] = &[
     "serviceHealth/summary",
+    "serviceHealth/officialStatus",
     "serviceHealth/report",
     "serviceHealth/resolve",
     "accountManager/password/change",
@@ -263,6 +264,7 @@ fn admin_only_method(method: &str) -> bool {
     matches!(
         method,
         "codexProfile/applyModels"
+            | "serviceHealth/diagnose"
             | "apikey/managedModelPriceSyncV2"
             | "apikey/managedModelReorderV2"
             | "storage/spaceUsage"

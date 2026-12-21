@@ -1,6 +1,8 @@
 mod aggregate;
 #[cfg(test)]
 mod integration_tests;
+pub(crate) mod network;
+pub(crate) mod official;
 mod reports;
 mod store;
 mod types;

@@ -79,6 +79,9 @@ fn validate_http_status(response: &str) -> Result<(), RpcAttemptError> {
 /// # 返回
 /// 返回函数执行结果
 fn rpc_io_timeout(method: &str, params: Option<&serde_json::Value>) -> Duration {
+    if method == "serviceHealth/diagnose" {
+        return Duration::from_secs(20);
+    }
     if method == "requestlog/detail" {
         return RPC_REQUEST_LOG_DETAIL_IO_TIMEOUT;
     }

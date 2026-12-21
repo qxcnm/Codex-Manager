@@ -983,6 +983,8 @@ pub(crate) fn current_upstream_proxy_url() -> Option<String> {
     runtime_config::upstream_proxy_url()
 }
 
+pub(crate) use runtime_config::{aggregate_api_should_bypass_upstream_proxy, diagnostic_pool_proxies};
+
 pub(crate) fn current_upstream_proxy_bypass_hosts() -> String {
     runtime_config::upstream_proxy_bypass_hosts()
 }

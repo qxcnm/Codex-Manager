@@ -91,7 +91,9 @@ const commandMap = transportWebCommands.createWebCommandMap(async () => ({}));
 
 test("service health Web commands keep summaries and reports on their dedicated RPCs", () => {
   const commands = {
+    service_health_official_status: "serviceHealth/officialStatus",
     service_health_summary: "serviceHealth/summary",
+    service_health_diagnose: "serviceHealth/diagnose",
     service_health_report: "serviceHealth/report",
     service_health_resolve: "serviceHealth/resolve",
   };
@@ -99,7 +101,10 @@ test("service health Web commands keep summaries and reports on their dedicated 
     assert.equal(commandMap[command].rpcMethod, rpcMethod);
   }
   const extra = { addr: "localhost:48760", userId: "other-member", role: "admin" };
+  assert.deepEqual(commandMap.service_health_official_status.mapParams(extra), {});
   assert.deepEqual(commandMap.service_health_summary.mapParams(extra), {});
+  const diagnosis = { international: false, includeConfigured: true, customDoh: "https://example.com/dns-query" };
+  assert.deepEqual(commandMap.service_health_diagnose.mapParams({ ...extra, ...diagnosis, target: "private" }), diagnosis);
   assert.deepEqual(commandMap.service_health_report.mapParams({
     ...extra, provider: "codex", symptom: "slow", region: "apac",
   }), { provider: "codex", symptom: "slow", region: "apac" });
