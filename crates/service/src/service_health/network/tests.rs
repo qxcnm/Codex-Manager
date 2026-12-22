@@ -1,7 +1,7 @@
 use super::*;
 use dns::Source::*;
 use hickory_proto::{
-    op::{Message, MessageType, Query},
+    op::{Message, MessageType, OpCode, Query, ResponseCode},
     rr::{Name, RData, Record, RecordType},
 };
 use serde_json::json;
@@ -205,20 +205,18 @@ fn negative_controls_require_two_address_answers_and_exclude_fake_ip() {
         "fake_ip"
     );
     assert_eq!(check([Err(State::Empty), Err(State::Empty)]), "expected");
-    let mut msg = Message::new();
+    let mut msg = Message::new(0, MessageType::Query, OpCode::Query);
     msg.add_query(Query::query(
         Name::from_ascii("check.invalid.").unwrap(),
         RecordType::A,
     ));
-    let mut reply = msg.clone();
-    reply
-        .set_message_type(MessageType::Response)
-        .set_response_code(hickory_proto::op::ResponseCode::NXDomain);
+    let mut reply = msg.clone().into_response();
+    reply.metadata.response_code = ResponseCode::NXDomain;
     assert_eq!(
         dns::decode(&msg, &reply.to_vec().unwrap()),
         Err(State::Empty)
     );
-    reply.set_id(1);
+    reply.metadata.id = 1;
     assert_eq!(
         dns::decode(&msg, &reply.to_vec().unwrap()),
         Err(State::Failed)
@@ -269,15 +267,41 @@ async fn failed_authenticated_tunnel_keeps_the_selected_route_and_redacts_creden
 }
 
 #[test]
-fn dns_packet_requires_matching_question_id_and_owner() {
-    let mut request = Message::new();
-    let name = Name::from_ascii("example.com.").unwrap();
-    request
-        .set_id(124)
-        .add_query(Query::query(name.clone(), RecordType::A));
-    let mut response = request.clone();
+fn dns_follows_cname_and_only_returns_the_requested_address_family() {
+    let name = Name::from_ascii("service.example.").unwrap();
+    let alias = Name::from_ascii("edge.example.").unwrap();
+    let mut request = Message::new(0, MessageType::Query, OpCode::Query);
+    request.add_query(Query::query(name.clone(), RecordType::AAAA));
+    let mut response = request.clone().into_response();
     response
-        .set_message_type(MessageType::Response)
+        .add_answer(Record::from_rdata(
+            name,
+            60,
+            RData::CNAME(hickory_proto::rr::rdata::CNAME(alias.clone())),
+        ))
+        .add_answer(Record::from_rdata(
+            alias.clone(),
+            60,
+            RData::A("192.0.2.1".parse().unwrap()),
+        ))
+        .add_answer(Record::from_rdata(
+            alias,
+            60,
+            RData::AAAA("2001:db8::1".parse().unwrap()),
+        ));
+    assert_eq!(
+        dns::decode(&request, &response.to_vec().unwrap()).unwrap(),
+        vec!["2001:db8::1".parse::<IpAddr>().unwrap()]
+    );
+}
+
+#[test]
+fn dns_packet_requires_matching_question_id_and_owner() {
+    let mut request = Message::new(124, MessageType::Query, OpCode::Query);
+    let name = Name::from_ascii("example.com.").unwrap();
+    request.add_query(Query::query(name.clone(), RecordType::A));
+    let mut response = request.clone().into_response();
+    response
         .add_answer(Record::from_rdata(
             Name::from_ascii("other.example.").unwrap(),
             10,
@@ -292,9 +316,13 @@ fn dns_packet_requires_matching_question_id_and_owner() {
         dns::decode(&request, &response.to_vec().unwrap()).unwrap(),
         vec!["1.2.3.4".parse::<IpAddr>().unwrap()]
     );
-    response.set_id(123);
+    response.metadata.id = 123;
     assert!(dns::decode(&request, &response.to_vec().unwrap()).is_err());
-    response.set_id(124).set_truncated(true);
+    response.metadata.id = 124;
+    response.metadata.truncation = true;
+    assert!(dns::decode(&request, &response.to_vec().unwrap()).is_err());
+    response.metadata.truncation = false;
+    response.queries[0].query_type = RecordType::AAAA;
     assert!(dns::decode(&request, &response.to_vec().unwrap()).is_err());
     assert!(dns::decode(&request, &[0; 6]).is_err());
 }

@@ -5,6 +5,7 @@ WORKDIR /src
 # 先拷贝 manifests，尽量利用 Docker layer cache
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY vendor/sqlx-mysql ./vendor/sqlx-mysql
 
 RUN cargo build --locked -p codexmanager-service --release
 

@@ -6,7 +6,7 @@ use super::{
 };
 use futures_util::future::join_all;
 use hickory_proto::{
-    op::{Message, MessageType, Query, ResponseCode},
+    op::{Message, MessageType, OpCode, Query, ResponseCode},
     rr::{Name, RData, RecordType},
 };
 use reqwest::{Client, Url};
@@ -242,24 +242,24 @@ async fn exchange(transport: &Transport, body: Vec<u8>) -> Result<Vec<u8>, State
 
 pub(super) fn decode(request: &Message, data: &[u8]) -> Result<Vec<IpAddr>, State> {
     let msg = Message::from_vec(data).map_err(|_| State::Failed)?;
-    if msg.id() != request.id()
-        || msg.message_type() != MessageType::Response
-        || msg.op_code() != request.op_code()
-        || msg.truncated()
-        || msg.queries() != request.queries()
+    if msg.metadata.id != request.metadata.id
+        || msg.metadata.message_type != MessageType::Response
+        || msg.metadata.op_code != request.metadata.op_code
+        || msg.metadata.truncation
+        || msg.queries != request.queries
     {
         return Err(State::Failed);
     }
-    match msg.response_code() {
+    match msg.metadata.response_code {
         ResponseCode::NoError => {}
-        ResponseCode::NXDomain if msg.answers().is_empty() => return Err(State::Empty),
+        ResponseCode::NXDomain if msg.answers.is_empty() => return Err(State::Empty),
         _ => return Err(State::Failed),
     }
-    let query = request.query().ok_or(State::Failed)?;
-    let mut name = query.name();
+    let query = request.queries.first().ok_or(State::Failed)?;
+    let mut name = &query.name;
     for _ in 0..8 {
-        let Some(alias) = msg.answers().iter().find_map(|rr| match rr.data() {
-            RData::CNAME(alias) if rr.name() == name => Some(&alias.0),
+        let Some(alias) = msg.answers.iter().find_map(|rr| match &rr.data {
+            RData::CNAME(alias) if &rr.name == name => Some(&alias.0),
             _ => None,
         }) else {
             break;
@@ -267,31 +267,30 @@ pub(super) fn decode(request: &Message, data: &[u8]) -> Result<Vec<IpAddr>, Stat
         name = alias;
     }
     Ok(msg
-        .answers()
+        .answers
         .iter()
         .filter(|rr| {
-            rr.name() == name
-                && rr.record_type() == query.query_type()
-                && rr.dns_class() == query.query_class()
+            &rr.name == name
+                && rr.record_type() == query.query_type
+                && rr.dns_class == query.query_class
         })
-        .filter_map(|rr| rr.data().ip_addr())
+        .filter_map(|rr| rr.data.ip_addr())
         .take(16)
         .collect())
 }
 
 async fn query(transport: &Transport, host: &str, kind: RecordType) -> Result<Vec<IpAddr>, State> {
-    let mut msg = Message::new();
     let id = if matches!(transport, Transport::Udp(_)) {
         rand::random()
     } else {
         0
     };
-    msg.set_id(id)
-        .set_recursion_desired(true)
-        .add_query(Query::query(
-            Name::from_ascii(format!("{host}.")).map_err(|_| State::Failed)?,
-            kind,
-        ));
+    let mut msg = Message::new(id, MessageType::Query, OpCode::Query);
+    msg.metadata.recursion_desired = true;
+    msg.add_query(Query::query(
+        Name::from_ascii(format!("{host}.")).map_err(|_| State::Failed)?,
+        kind,
+    ));
     let data = exchange(transport, msg.to_vec().map_err(|_| State::Failed)?).await?;
     decode(&msg, &data)
 }

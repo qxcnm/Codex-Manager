@@ -18,6 +18,7 @@ WORKDIR /src
 
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY vendor/sqlx-mysql ./vendor/sqlx-mysql
 
 COPY --from=ui /src/apps/out ./apps/out
 
