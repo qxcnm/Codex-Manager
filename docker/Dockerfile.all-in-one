@@ -59,6 +59,7 @@ RUN apt-get update \
     && mkdir -p /data \
     && chown -R ${APP_UID}:${APP_UID} /app /data
 
+COPY LICENSE NOTICE /usr/share/doc/codexmanager/
 COPY --from=builder /out/codexmanager-service /usr/local/bin/codexmanager-service
 COPY --from=builder /out/codexmanager-web /usr/local/bin/codexmanager-web
 COPY --from=builder /out/codexmanager-start /usr/local/bin/codexmanager-start

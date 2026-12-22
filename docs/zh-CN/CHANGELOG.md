@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- CodexManager 整体改用 AGPL-3.0-only。此前按 MIT 发布的代码继续适用原有授权。
+
 ## [0.7.7] - 2026-12-13
 
 ### 模型与图像

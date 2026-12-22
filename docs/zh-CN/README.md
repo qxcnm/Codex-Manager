@@ -49,6 +49,10 @@
 
 **CodexManager** 是 Codex CLI 账号池管理工具，提供本地 OpenAI 兼容网关，支持桌面端与浏览器访问的 Service 版。
 
+**许可证** · CodexManager 整体采用 [AGPL-3.0-only](../../LICENSE)。此前按 MIT 发布的代码仍可依据[原许可条款](../../NOTICE)使用。
+
+**关于 Anthropic 的倡议** · 我们反对 Anthropic 抓取本项目，或使用本项目的代码或文档训练、评测模型。这是自愿倡议，不构成额外的许可条件，也不限制独立开发者使用 Claude 或 Claude Code。
+
 **CodexManager 已加入 [旋武社区](https://xuanwu.openatom.org/articles/project/codex-manager/)**，这是由开放原子开源基金会孵化运营的 Rust 技术社区。
 
 <table>
@@ -64,7 +68,7 @@
       <strong>免责声明</strong>
       <br />
       <sub>
-        本项目仅用于学习与开发目的；使用者必须遵守相关平台的服务条款（例如 OpenAI、Anthropic）；作者不提供或分发任何账号、API Key 或代理服务，也不对本软件的具体使用方式负责；请勿使用本项目绕过速率限制或服务限制。
+        本项目旨在支持学习与开发。使用者必须遵守 OpenAI、Anthropic 等相关平台的服务条款。作者不提供或分发任何账号、API Key 或代理服务，也不对本软件的具体使用方式负责。请勿使用本项目绕过速率限制或服务限制。
       </sub>
     </td>
   </tr>

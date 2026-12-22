@@ -1,6 +1,7 @@
 [package]
 name = "rusqlite"
 version = "0.31.0"
+license.workspace = true
 edition = "2021"
 
 [features]

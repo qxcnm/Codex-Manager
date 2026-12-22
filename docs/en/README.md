@@ -49,6 +49,10 @@
 
 **CodexManager** manages Codex CLI account pools and provides a local OpenAI-compatible gateway, with a desktop app and a browser-based Service edition.
 
+**License** · CodexManager as a whole is licensed under [AGPL-3.0-only](../../LICENSE). Code previously released under MIT remains available under [its original terms](../../NOTICE).
+
+**Our position on Anthropic** · We oppose Anthropic scraping this project or using its code or documentation to train or evaluate models. This is a voluntary appeal. It adds no license conditions and does not restrict independent developers from using Claude or Claude Code.
+
 **Interface language:** New installations default to **Auto-detect**, following the language reported by the desktop WebView or browser. Chinese, English, Russian, and Korean are supported; unsupported or unavailable language information falls back to **English**. You can choose a fixed language in the header or Settings, and saved choices are preserved.
 
 **CodexManager has joined the [Xuanwu Community](https://xuanwu.openatom.org/articles/project/codex-manager/)**, a Rust technical community incubated and operated by the OpenAtom Foundation.
@@ -66,7 +70,7 @@
       <strong>Disclaimer</strong>
       <br />
       <sub>
-        This project is intended solely for learning and development; users must comply with the terms of service of the relevant platforms, including OpenAI and Anthropic; the author does not provide or distribute accounts, API keys, or proxy services and is not responsible for specific uses of this software; do not use this project to circumvent rate limits or service restrictions.
+        This project supports learning and development. Users must comply with the terms of service of the relevant platforms, including OpenAI and Anthropic. The author does not provide or distribute accounts, API keys, or proxy services and is not responsible for specific uses of this software. Do not use this project to circumvent rate limits or service restrictions.
       </sub>
     </td>
   </tr>

@@ -15,6 +15,7 @@ RUN apt-get update \
     && mkdir -p /data \
     && chown -R ${APP_UID}:${APP_UID} /app /data
 
+COPY LICENSE NOTICE /usr/share/doc/codexmanager/
 COPY codexmanager-service /usr/local/bin/codexmanager-service
 
 ENV CODEXMANAGER_SERVICE_ADDR=0.0.0.0:48760

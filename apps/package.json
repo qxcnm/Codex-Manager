@@ -1,6 +1,7 @@
 {
   "name": "codexmanager-frontend",
   "version": "0.7.7",
+  "license": "AGPL-3.0-only",
   "packageManager": "pnpm@10.30.3",
   "private": true,
   "scripts": {

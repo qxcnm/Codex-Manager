@@ -1,6 +1,7 @@
 [package]
 name = "codexmanager-storage-seaorm"
 version.workspace = true
+license.workspace = true
 edition = "2021"
 
 [features]

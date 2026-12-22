@@ -23,6 +23,7 @@ tungstenite = { git = "https://github.com/openai-oss-forks/tungstenite-rs", rev 
 
 [workspace.package]
 version = "0.7.7"
+license = "AGPL-3.0-only"
 
 # Keep local development artifacts compact while retaining file/line backtraces.
 [profile.dev]

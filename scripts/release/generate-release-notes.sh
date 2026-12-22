@@ -36,6 +36,7 @@ awk -v tag="$TAG" -v version="$VERSION" -v repo="$REPO" '
       print "missing changelog entry for " tag > "/dev/stderr"
       exit 1
     }
+    print "[对应源码](https://github.com/" repo "/archive/refs/tags/" tag ".zip) · [许可证](https://github.com/" repo "/blob/" tag "/LICENSE)\n"
     if (previous != "") {
       print "**完整变更**：[v" previous "..." tag "](https://github.com/" repo "/compare/v" previous "..." tag ")"
     }

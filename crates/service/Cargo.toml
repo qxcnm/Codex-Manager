@@ -1,6 +1,7 @@
 [package]
 name = "codexmanager-service"
 version.workspace = true
+license.workspace = true
 edition = "2021"
 
 [features]

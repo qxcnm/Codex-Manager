@@ -74,6 +74,8 @@ runs:
           echo "No release assets found."
           exit 1
         fi
+        # The Windows portable executable is distributed without a bundle.
+        FILES+=(LICENSE NOTICE)
 
         sync_release_meta() {
           local release_id payload

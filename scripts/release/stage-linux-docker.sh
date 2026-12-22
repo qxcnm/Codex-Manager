@@ -11,6 +11,7 @@ mkdir -p "$docker_stage" "$release_assets_dir"
 cp docker/Dockerfile.service.release "$docker_stage/Dockerfile.service"
 cp docker/Dockerfile.web.release "$docker_stage/Dockerfile.web"
 cp docker/docker-compose.release.yml "$docker_stage/docker-compose.yml"
+cp LICENSE NOTICE "$docker_stage/"
 
 for binary in codexmanager-service codexmanager-web codexmanager-start; do
   source="${release_dir}/${binary}"

@@ -5,6 +5,8 @@ It follows Keep a Changelog with a lightweight adaptation for this repository.
 
 ## [Unreleased]
 
+- CodexManager as a whole now uses AGPL-3.0-only. Existing MIT grants remain in effect for code previously released under MIT.
+
 ## [0.7.7] - 2026-12-13
 
 ### Models and images

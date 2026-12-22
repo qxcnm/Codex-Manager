@@ -14,7 +14,7 @@ import {
 import { useI18n } from "@/lib/i18n/provider";
 
 const DISCLAIMER_ITEMS = [
-  "本项目仅用于学习与开发目的。",
+  "本项目旨在支持学习与开发，采用 AGPL-3.0-only 许可证。",
   "使用者必须遵守相关平台的服务条款，例如 OpenAI、Anthropic。",
   "作者不提供或分发任何账号、API Key 或代理服务，也不对本软件的具体使用方式负责。",
   "请勿使用本项目绕过速率限制或服务限制。",

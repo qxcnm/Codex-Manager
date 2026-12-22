@@ -30,6 +30,10 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": {
+      "../../LICENSE": "licenses/CodexManager/LICENSE",
+      "../../NOTICE": "licenses/CodexManager/NOTICE"
+    },
     "icon": [
       "icons/icon.ico",
       "icons/icon.png",

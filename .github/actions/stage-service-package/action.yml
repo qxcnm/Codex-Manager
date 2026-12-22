@@ -49,6 +49,7 @@ runs:
           Copy-Item -Force $source (Join-Path $pkgDir ($name + $ext))
         }
 
+        Copy-Item -LiteralPath LICENSE, NOTICE -Destination $pkgDir -ErrorAction Stop
         $zipPath = Join-Path $stageRoot "$pkgName.zip"
         if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
         Compress-Archive -Path $pkgDir -DestinationPath $zipPath
@@ -77,6 +78,7 @@ runs:
           chmod +x "${pkg_dir}/${name}${ext}" || true
         done
 
+        cp LICENSE NOTICE "$pkg_dir/"
         zip_path="${stage_root}/${pkg_name}.zip"
         rm -f "$zip_path"
         if [ "$platform" = "macos" ]; then
