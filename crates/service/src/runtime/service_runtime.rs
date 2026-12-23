@@ -57,8 +57,11 @@ where
 mod tests {
     use super::*;
 
+    // The capacity tests take every process-wide permit. Serialize with the
+    // blocking worker tests, which also need run_sync to succeed.
     #[test]
     fn service_domains_share_the_process_executor() {
+        let _guard = crate::test_env_guard();
         let runtime = process_runtime().unwrap();
         assert!(std::ptr::eq(
             runtime,
@@ -77,6 +80,7 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn compatibility_is_bounded_and_does_not_nest_a_runtime() {
+        let _guard = crate::test_env_guard();
         assert_eq!(
             run_sync(async {
                 tokio::time::sleep(std::time::Duration::from_millis(1)).await;
@@ -93,6 +97,7 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn compatibility_callers_return_capacity_errors_without_polling_network_work() {
+        let _guard = crate::test_env_guard();
         let permits = SYNC_BRIDGES.acquire_many(32).await.unwrap();
         let polled = std::sync::atomic::AtomicBool::new(false);
         let result = crate::auth_tokens::run_auth_future(async {
