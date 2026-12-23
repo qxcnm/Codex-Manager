@@ -942,7 +942,9 @@ pub(in crate::gateway) async fn send_stream_request_with_capture(
     let result = match metadata {
         Ok(Ok((status, headers))) => Ok(super::super::GatewayStreamResponse::new(
             status, headers, body,
-        )),
+        )
+        .classify_provider_rejection(request_deadline)
+        .await),
         Ok(Err(err)) => Err(err),
         Err(_) => Err(AsyncStreamRequestError::ResponseMetadataUnavailable),
     };

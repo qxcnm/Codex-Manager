@@ -59,6 +59,9 @@ where
     )
     .await
     {
+        Ok(Some(resp)) if resp.provider_rejection().is_some() => {
+            OpenAiAttemptResult::Upstream(resp)
+        }
         Ok(Some(resp)) => match decide_upstream_outcome(
             storage,
             &account.id,

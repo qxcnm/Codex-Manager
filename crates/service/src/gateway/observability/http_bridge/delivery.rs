@@ -247,7 +247,15 @@ pub(crate) async fn respond_with_stream_upstream(
         let mut status = StatusCode(upstream.status().as_u16());
         let mut headers = copy_upstream_response_headers(upstream.headers(), trace_id);
 
-        if !is_stream {
+        // A rejected stream has a JSON error body. Keep the provider's code
+        // using the same scalar-only error envelope as failed snapshots.
+        let openai_rejection = upstream.provider_rejection().is_some()
+            && matches!(
+                response_adapter,
+                ResponseAdapter::ChatCompletionsFromResponses
+                    | ResponseAdapter::ResponsesFromChatCompletions
+            );
+        if !is_stream || openai_rejection {
             let upstream_body = upstream
                 .read_all_bytes_cancellable(request.cancellation_receiver())
                 .await
@@ -313,7 +321,8 @@ pub(crate) async fn respond_with_stream_upstream(
             }
             let mut image_error = None;
             let mut compatibility_error = None;
-            let response_body = if status.0 >= 400 {
+            let response_body = if status.0 >= 400 && !(openai_rejection && payload_error.is_some())
+            {
                 let message = with_upstream_debug_suffix(
                     extract_error_hint_from_body_or_headers(
                         status.0,
@@ -333,7 +342,13 @@ pub(crate) async fn respond_with_stream_upstream(
                 .unwrap_or_else(|| "upstream compatibility bridge failed".to_string());
                 convert_error_body_for_adapter(response_adapter, &message)
             } else if let Some(error) = payload_error {
-                status = StatusCode(502);
+                if status.0 < 400 {
+                    status = StatusCode(
+                        usage
+                            .provider_rejection
+                            .map_or(502, |reason| reason.status()),
+                    );
+                }
                 compatibility_error = error
                     .get("message")
                     .and_then(Value::as_str)
@@ -623,6 +638,10 @@ pub(crate) async fn respond_with_stream_upstream(
                     let synthesized_response = synthesized_body.is_some();
                     let body = synthesized_body.unwrap_or_else(|| upstream_body.to_vec());
                     merge_usage_from_body_without_output_text(&mut usage, &body);
+                    let status = usage
+                        .provider_rejection
+                        .filter(|_| status.0 < 400)
+                        .map_or(status, |reason| StatusCode(reason.status()));
                     let upstream_error_hint = with_upstream_debug_suffix(
                         extract_error_hint_from_body_or_headers(
                             status.0,
@@ -747,6 +766,10 @@ pub(crate) async fn respond_with_stream_upstream(
                 } else {
                     UpstreamResponseUsage::default()
                 };
+                let status = usage
+                    .provider_rejection
+                    .filter(|_| status.0 < 400)
+                    .map_or(status, |reason| StatusCode(reason.status()));
                 if status.0 < 400
                     && is_compact_request
                     && !compact_success_body_is_valid(upstream_body.as_ref())

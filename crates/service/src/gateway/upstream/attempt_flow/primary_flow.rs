@@ -188,6 +188,9 @@ where
         }
     };
 
+    if upstream.provider_rejection().is_some() {
+        return PrimaryFlowDecision::RespondUpstream(upstream);
+    }
     let status = upstream.status();
     match handle_openai_fallback_branch(
         client,

@@ -1246,7 +1246,12 @@ impl AggregateDeliveryContext {
         let status_code = bridge
             .delivered_status_code
             .unwrap_or(if bridge_ok { 200 } else { 502 });
-        let status_code = if final_error.is_some() && status_code < 400 {
+        let status_code = if let Some(reason) = bridge.usage.provider_rejection {
+            bridge
+                .delivered_status_code
+                .filter(|status| *status >= 400)
+                .unwrap_or_else(|| reason.status())
+        } else if final_error.is_some() && status_code < 400 {
             502
         } else {
             status_code
@@ -1727,7 +1732,7 @@ pub(in super::super) async fn proxy_aggregate_request(
                     }
                 };
 
-            if !upstream.status().is_success() {
+            if !upstream.status().is_success() && upstream.provider_rejection().is_none() {
                 let status_code = upstream.status().as_u16();
                 let upstream_request_id = first_upstream_header(
                     upstream.headers(),

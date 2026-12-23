@@ -238,12 +238,7 @@ fn remote_database_drives_real_gateway_and_durable_usage() {
     local_key.id = format!("local-only-{stamp}");
     local_key.key_hash = hash_platform_key_for_test(&local_only_key);
     local.insert_api_key(&local_key).unwrap();
-    let mut model = local.get_managed_model_v2("gpt-5.4-mini").unwrap().unwrap();
-    model.id.clear();
-    model.slug = model_slug.clone();
-    model.display_name = model_slug.clone();
-    model.origin = "custom".into();
-    model.builtin_revision = None;
+    let mut model = test_managed_model(&local, &model_slug);
     model.enabled = true;
     model.supported_in_api = true;
     model.visibility = "list".into();

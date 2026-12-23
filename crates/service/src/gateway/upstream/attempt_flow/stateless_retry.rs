@@ -133,7 +133,9 @@ pub(super) async fn retry_stateless_then_optional_alt(
     };
 
     if let Some(alt_url) = alt_url {
-        if matches!(response.status().as_u16(), 400 | 404) {
+        if response.provider_rejection().is_none()
+            && matches!(response.status().as_u16(), 400 | 404)
+        {
             if !backoff::sleep_with_exponential_jitter_async(
                 Duration::from_millis(80),
                 Duration::from_millis(500),

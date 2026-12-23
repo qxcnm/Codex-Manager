@@ -446,6 +446,105 @@ fn gateway_usage_limit_after_semantic_delta_does_not_fail_over_same_request() {
 /// 首个可操作事件就是明确的 usage-limit `response.failed` 时，客户端尚未收到语义
 /// 输出；网关应在同一请求内切到第二账号，并把首账号持久标记为 limited。
 #[test]
+fn gateway_codex_compat_provider_rejections_are_terminal_across_accounts() {
+    let _lock = test_env_guard();
+    for (index, (status, code, stream, sse, chat)) in [
+        (400, "budget_reached", false, false, false),
+        (403, "inference_hook_denied", true, false, false),
+        (429, "project_spend_limit_exceeded", false, false, false),
+        (429, "spend_limit_reached", true, true, false),
+        (400, "budget_reached", false, true, false),
+        (403, "inference_hook_denied", true, false, true),
+        (429, "organization_spend_limit_exceeded", true, true, true),
+        (400, "budget_reached", false, true, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let dir = new_test_dir(&format!("codexmanager-rejection-{index}"));
+        let db = dir.join("codexmanager.db");
+        let _db = EnvGuard::set("CODEXMANAGER_DB_PATH", db.to_string_lossy().as_ref());
+        let storage = Storage::open(&db).unwrap();
+        storage.init().unwrap();
+        seed_model_catalog_models(&storage, &["gpt-5.3-codex"]);
+        let primary = format!("rejection-primary-{index}");
+        let secondary = format!("rejection-secondary-{index}");
+        let key = "pk_rejection_fixture";
+        seed_two_healthy_accounts_and_key(&storage, &primary, &secondary, key, "rejection-fixture");
+        let error = serde_json::json!({"code":code, "message":"You've hit your usage limit"});
+        let upstream = if sse {
+            let event = serde_json::json!({"type":"response.failed","response":{"status":"failed","error":error}});
+            (
+                200,
+                format!("data: {event}\n\n"),
+                "text/event-stream".to_owned(),
+            )
+        } else {
+            (
+                status,
+                serde_json::json!({"error":error}).to_string(),
+                "application/json".to_owned(),
+            )
+        };
+        let (addr, attempts, join) = start_mock_upstream_sequence_lenient_with_content_types(
+            vec![upstream],
+            Duration::from_millis(600),
+        );
+        let _base = EnvGuard::set(
+            "CODEXMANAGER_UPSTREAM_BASE_URL",
+            &format!("http://{addr}/backend-api/codex"),
+        );
+        let server = codexmanager_service::start_one_shot_server().unwrap();
+        let (path, request) = if chat {
+            (
+                "/v1/chat/completions",
+                serde_json::json!({"model":"gpt-5.3-codex","stream":stream,
+                "messages":[{"role":"user","content":"hello"}]}),
+            )
+        } else {
+            (
+                "/v1/responses",
+                serde_json::json!({"model":"gpt-5.3-codex","input":"hello","stream":stream,
+                "prompt_cache_options":{"ttl":"30m"}}),
+            )
+        };
+        let (actual, body) = post_http_raw(
+            &server.addr,
+            path,
+            &request.to_string(),
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &format!("Bearer {key}")),
+            ],
+        );
+        server.join();
+        join.join().unwrap();
+        let requests: Vec<_> = attempts.try_iter().collect();
+        assert_eq!(requests.len(), 1, "{code} must not retry");
+        if !chat {
+            let sent: serde_json::Value =
+                serde_json::from_slice(&decode_upstream_request_body(&requests[0])).unwrap();
+            assert_eq!(sent["prompt_cache_options"]["ttl"], "30m");
+        }
+        assert_eq!(
+            actual,
+            if sse && stream { 200 } else { status },
+            "{code}: {body}"
+        );
+        assert!(body.contains(code), "{code}: {body}");
+        for id in [&primary, &secondary] {
+            assert_eq!(
+                storage.find_account_by_id(id).unwrap().unwrap().status,
+                "active"
+            );
+        }
+        let logs = storage.list_request_logs(None, 10).unwrap();
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].status_code, Some(status as i64), "{code}");
+    }
+}
+
+#[test]
 fn gateway_explicit_usage_limit_failure_fails_over_and_marks_account_limited() {
     let _lock = test_env_guard();
     let dir = new_test_dir("codexmanager-gateway-explicit-usage-limit-failover");

@@ -229,7 +229,15 @@
 - 更接近“同一平台密钥、同一模型下的均衡轮询”
 - 不同 key、不同模型之间的轮询状态互相隔离
 
+### Codex Responses 兼容性
+
+- 普通 `/v1/responses` 和 `response.create` 保留显式的 `prompt_cache_options.ttl`（`30m` 或 `12h`）。缺省不填。旧 `/v1/responses/compact` 沿用独立白名单。
+- 仅把开头能够无损提取的纯文本指令移到 `instructions`。遇到图片、音频、附加元数据或不完整片段时停止提取，保留消息次序。Codex 后端的 `system` 角色仍会规范化为 `developer`。
+- WebSocket 优先识别 `previous_response_not_found`，保留旧英文错误兼容。只有未中断、未交付实质输出并且有完整历史时，才可以重建失效续接请求。
+
 ### `/v1/responses` 额度切号预检
+
+- `provider_rejection.rs` 识别 `budget_reached`、`inference_hook_denied`、`spend_limit_reached` 以及 API Key、项目、组织支出上限错误。命中后保留拒绝原因，不因该错误自动换号或处罚账号。HTTP 400、403、429 的判定只读取有界的完整 JSON 错误体，预读上限为 64 KiB、最长 2 秒，且服从请求截止时间。预读数据原样交还响应处理流程。
 
 - 上游在 HTTP `200` 的 SSE 正文里返回明确额度错误时，网关只会在实际文本、工具调用等语义事件交付前透明切换账号
 - 预检使用独立的 10 秒总上限；到期后提交已缓冲的原流，避免正常慢首字让下游响应头等待完整的上游流空闲超时

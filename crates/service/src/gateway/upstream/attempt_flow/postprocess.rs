@@ -247,7 +247,9 @@ async fn retry_chatgpt_challenge_without_compression(
     )
     .await
     {
-        Ok(resp) => Ok(resp.status().is_success().then_some(resp)),
+        Ok(resp) => {
+            Ok((resp.status().is_success() || resp.provider_rejection().is_some()).then_some(resp))
+        }
         Err(err) => {
             log::warn!(
                 "event=gateway_chatgpt_challenge_retry_without_compression_error path={} status=502 account_id={} err={}",
@@ -313,7 +315,11 @@ async fn retry_chatgpt_responses_bad_request_without_session_headers(
     )
     .await
     {
-        Ok(response) if response.status().is_success() => Some(response),
+        Ok(response)
+            if response.status().is_success() || response.provider_rejection().is_some() =>
+        {
+            Some(response)
+        }
         Ok(response) => {
             log::warn!(
                 "event=gateway_chatgpt_responses_retry_without_session_headers_failed compression=none path={} original_status={} retry_status={} account_id={} upstream_url={}",
@@ -457,6 +463,9 @@ where
                         .await
                         {
                             Ok(response) => {
+                                if response.provider_rejection().is_some() {
+                                    return PostRetryFlowDecision::RespondUpstream(response);
+                                }
                                 upstream = response;
                                 status = upstream.status();
                             }
@@ -545,6 +554,9 @@ where
                 .await
                 {
                     Ok(resp) => {
+                        if resp.provider_rejection().is_some() {
+                            return PostRetryFlowDecision::RespondUpstream(resp);
+                        }
                         upstream = resp;
                         status = upstream.status();
                         upstream_content_type =
@@ -593,6 +605,9 @@ where
         )
         .await
         {
+            if resp.provider_rejection().is_some() {
+                return PostRetryFlowDecision::RespondUpstream(resp);
+            }
             upstream = resp;
             status = upstream.status();
             upstream_content_type = upstream.headers().get(reqwest::header::CONTENT_TYPE);
@@ -622,6 +637,9 @@ where
         {
             AltPathRetryResult::NotTriggered => {}
             AltPathRetryResult::Upstream(resp) => {
+                if resp.provider_rejection().is_some() {
+                    return PostRetryFlowDecision::RespondUpstream(resp);
+                }
                 upstream = resp;
                 status = upstream.status();
                 upstream_content_type = upstream.headers().get(reqwest::header::CONTENT_TYPE);
@@ -660,6 +678,9 @@ where
     .await
     {
         Ok(Some(resp)) => {
+            if resp.provider_rejection().is_some() {
+                return PostRetryFlowDecision::RespondUpstream(resp);
+            }
             upstream = resp;
             status = upstream.status();
             upstream_content_type = upstream.headers().get(reqwest::header::CONTENT_TYPE);
@@ -696,6 +717,9 @@ where
         .await
         {
             Ok(Some(resp)) => {
+                if resp.provider_rejection().is_some() {
+                    return PostRetryFlowDecision::RespondUpstream(resp);
+                }
                 upstream = resp;
                 status = upstream.status();
                 upstream_content_type = upstream.headers().get(reqwest::header::CONTENT_TYPE);
@@ -735,6 +759,9 @@ where
         {
             StatelessRetryResult::NotTriggered => {}
             StatelessRetryResult::Upstream(resp) => {
+                if resp.provider_rejection().is_some() {
+                    return PostRetryFlowDecision::RespondUpstream(resp);
+                }
                 upstream = resp;
                 status = upstream.status();
                 upstream_content_type = upstream.headers().get(reqwest::header::CONTENT_TYPE);

@@ -386,6 +386,9 @@ where
     .await
     {
         Ok(Some(resp)) => {
+            if resp.provider_rejection().is_some() {
+                return FallbackBranchResult::RespondUpstream(resp);
+            }
             if resp.status().is_success() {
                 super::super::super::clear_account_cooldown(&account.id);
                 log_gateway_result(Some(fallback_base), resp.status().as_u16(), None);

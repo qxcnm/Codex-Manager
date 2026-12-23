@@ -1,5 +1,6 @@
 #[cfg(test)]
 use super::attempt_flow::transport::runtime::upstream_runtime;
+use crate::gateway::provider_rejection::ProviderRejection;
 use bytes::Bytes;
 use std::collections::VecDeque;
 #[cfg(test)]
@@ -344,6 +345,7 @@ pub(crate) struct GatewayStreamResponse {
     body: GatewayByteStream,
     // Product-specific authorization and failures must not alter Codex account health.
     isolated_account_state: bool,
+    provider_rejection: Option<ProviderRejection>,
 }
 
 impl GatewayStreamResponse {
@@ -357,12 +359,39 @@ impl GatewayStreamResponse {
             headers,
             body,
             isolated_account_state: false,
+            provider_rejection: None,
         }
     }
 
     pub(crate) fn with_isolated_account_state(mut self) -> Self {
         self.isolated_account_state = true;
         self
+    }
+
+    pub(crate) fn provider_rejection(&self) -> Option<ProviderRejection> {
+        self.provider_rejection
+    }
+
+    /// Inspect a bounded error body before status-only retries, replaying every
+    /// byte to the normal response adapter. Never delay a successful stream.
+    pub(super) async fn classify_provider_rejection(self, deadline: Option<Instant>) -> Self {
+        if !matches!(self.status.as_u16(), 400 | 403 | 429) {
+            return self;
+        }
+        let timeout = Duration::from_secs(2);
+        let timeout = deadline.map_or(timeout, |end| {
+            timeout.min(end.saturating_duration_since(Instant::now()))
+        });
+        let (body, mut response, terminal) = self
+            .prefetch_until_async(64 * 1024, Some(timeout), Some(timeout), |_| false)
+            .await;
+        if matches!(terminal, GatewayStreamPrefetchTerminal::Eof) {
+            response.provider_rejection = serde_json::from_slice(&body)
+                .ok()
+                .as_ref()
+                .and_then(ProviderRejection::from_payload);
+        }
+        response
     }
 
     #[cfg(test)]
@@ -422,12 +451,14 @@ impl GatewayStreamResponse {
             headers,
             body,
             isolated_account_state,
+            provider_rejection,
         } = self;
         let (prefix, body, terminal) = body
             .prefetch_until_async(max_bytes, idle_timeout, wall_clock_timeout, should_stop)
             .await;
         let mut response = Self::new(status, headers, body);
         response.isolated_account_state = isolated_account_state;
+        response.provider_rejection = provider_rejection;
         (prefix, response, terminal)
     }
 }
@@ -448,6 +479,14 @@ pub(crate) enum GatewayUpstreamResponse {
 }
 
 impl GatewayUpstreamResponse {
+    pub(crate) fn provider_rejection(&self) -> Option<ProviderRejection> {
+        match self {
+            #[cfg(test)]
+            Self::Blocking(_) => None,
+            Self::Stream(response) => response.provider_rejection(),
+        }
+    }
+
     pub(crate) fn isolates_account_state(&self) -> bool {
         match self {
             #[cfg(test)]
@@ -481,6 +520,7 @@ impl GatewayUpstreamResponse {
 
     pub(crate) async fn into_buffered_async(self) -> Result<(Bytes, Self), String> {
         let isolated_account_state = self.isolates_account_state();
+        let provider_rejection = self.provider_rejection();
         let status = self.status();
         let headers = self.headers().clone();
         let body = match self {
@@ -498,6 +538,7 @@ impl GatewayUpstreamResponse {
             GatewayByteStream::from_bytes(body.clone()),
         );
         rebuilt.isolated_account_state = isolated_account_state;
+        rebuilt.provider_rejection = provider_rejection;
         Ok((body, Self::Stream(rebuilt)))
     }
 

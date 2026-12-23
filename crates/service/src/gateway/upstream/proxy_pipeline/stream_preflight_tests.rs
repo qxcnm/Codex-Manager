@@ -6,6 +6,45 @@ use tokio::sync::mpsc;
 use super::*;
 use crate::gateway::upstream::{GatewayByteStream, GatewayByteStreamItem, GatewayStreamResponse};
 
+#[tokio::test]
+async fn codex_compat_provider_rejections_do_not_fail_over_or_lose_the_body() {
+    for (status, code) in [
+        (400, "budget_reached"),
+        (403, "inference_hook_denied"),
+        (429, "spend_limit_reached"),
+    ] {
+        let error = serde_json::json!({
+            "code":code,"type":"usage_limit_reached","message":"You've hit your usage limit"
+        });
+        let body = serde_json::json!({"error":error}).to_string();
+        let response = GatewayStreamResponse::new(
+            reqwest::StatusCode::from_u16(status).unwrap(),
+            HeaderMap::new(),
+            GatewayByteStream::from_bytes(Bytes::from(body.clone())),
+        )
+        .classify_provider_rejection(None)
+        .await;
+        assert_eq!(response.provider_rejection().unwrap().status(), status);
+        let decision = preflight_stream_response(
+            GatewayUpstreamResponse::Stream(response),
+            "/v1/responses",
+            true,
+            true,
+        )
+        .await;
+        let StreamPreflightOutcome::Ready(response) = decision else {
+            panic!("unexpected failover for {code}");
+        };
+        assert_eq!(response.into_buffered_async().await.unwrap().0, body);
+        let event = serde_json::json!({"type":"response.failed","response":{"error":error}});
+        let sse = format!("data: {event}\n\n");
+        assert_eq!(
+            classify_prefix(sse.as_bytes(), true),
+            PrefixDecision::Deliver
+        );
+    }
+}
+
 #[test]
 fn preflight_accepts_all_sse_line_endings_without_losing_terminal_events() {
     let events = "event: response.created\ndata: {\"type\":\"response.created\"}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\"}\n\n";

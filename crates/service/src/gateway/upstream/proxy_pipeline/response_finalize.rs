@@ -202,7 +202,8 @@ pub(super) async fn finalize_upstream_response(
     has_more_candidates: bool,
 ) -> Result<FinalizeUpstreamResponseOutcome, String> {
     let status_code = response.status().as_u16();
-    let isolated_account_state = response.isolates_account_state();
+    let isolated_account_state =
+        response.isolates_account_state() || response.provider_rejection().is_some();
 
     #[cfg(test)]
     if !request.is_native() {
@@ -351,6 +352,8 @@ fn finalize_bridge_result(
         bridge.upstream_error_hint.as_deref(),
         bridge_error_message,
     );
+    let isolated_account_state =
+        isolated_account_state || bridge.usage.provider_rejection.is_some();
     let gateway_error_follow_up = final_error
         .as_deref()
         .filter(|_| !isolated_account_state)
@@ -366,7 +369,12 @@ fn finalize_bridge_result(
         .is_some_and(is_client_disconnect_error);
     let status_for_log = derive_status_for_log(
         status_code,
-        bridge.delivered_status_code,
+        bridge
+            .usage
+            .provider_rejection
+            .filter(|_| status_code < 400)
+            .map(|reason| reason.status())
+            .or(bridge.delivered_status_code),
         bridge_ok,
         gateway_failover,
         upstream_stream_failed,

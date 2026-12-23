@@ -4089,12 +4089,24 @@ struct WsTerminalEvent {
     status_code: u16,
     usage: crate::gateway::RequestLogUsage,
     error: Option<String>,
+    error_code: Option<String>,
     is_usage_limit: bool,
     is_websocket_connection_limit: bool,
 }
 
-fn should_rotate_ws_upstream(status_code: u16) -> bool {
-    matches!(status_code, 401 | 403 | 404 | 408 | 409 | 429)
+impl WsTerminalEvent {
+    fn is_provider_rejection(&self) -> bool {
+        self.error_code
+            .as_deref()
+            .and_then(crate::gateway::provider_rejection::ProviderRejection::from_code)
+            .is_some()
+    }
+
+    fn should_rotate(&self) -> bool {
+        matches!(self.status_code, 401 | 403 | 404 | 408 | 409 | 429)
+            && !self.is_provider_rejection()
+            && !is_previous_response_not_found_terminal(self)
+    }
 }
 
 fn should_attempt_ws_terminal_retry(status_code: u16, forwarded_non_preamble_event: bool) -> bool {
@@ -4102,7 +4114,7 @@ fn should_attempt_ws_terminal_retry(status_code: u16, forwarded_non_preamble_eve
 }
 
 fn apply_ws_terminal_account_follow_up(account_id: &str, terminal: &WsTerminalEvent) {
-    if !should_rotate_ws_upstream(terminal.status_code) {
+    if !terminal.should_rotate() {
         return;
     }
     crate::gateway::gateway_mark_account_cooldown_for_status(account_id, terminal.status_code);
@@ -4135,7 +4147,8 @@ async fn try_retry_ws_request_after_terminal(
     completed_responses: &CompletedWsResponseCache,
     completed_tool_calls: &CompletedWsToolCallCache,
 ) -> Result<bool, WsSessionError> {
-    if pending.interrupt_requested
+    if terminal.is_provider_rejection()
+        || pending.interrupt_requested
         || !should_attempt_ws_terminal_retry(
             terminal.status_code,
             pending.forwarded_non_preamble_event,
@@ -4244,7 +4257,7 @@ async fn try_rotate_ws_upstream_after_terminal(
     attempted_account_ids: &mut HashSet<String>,
 ) -> bool {
     let status_code = terminal.status_code;
-    if !should_rotate_ws_upstream(status_code) {
+    if !terminal.should_rotate() {
         return false;
     }
 
@@ -4337,7 +4350,35 @@ fn inspect_ws_terminal_event(text: &str) -> Option<WsTerminalEvent> {
         .trim()
         .to_ascii_lowercase();
     let error = extract_ws_error_message(&value);
-    let error_code = extract_ws_error_code(&value);
+    let error_code = crate::gateway::provider_rejection::error_code(&value).map(str::to_owned);
+    // Provider decisions take precedence over text such as "usage limit".
+    if matches!(
+        event_type.as_str(),
+        "response.failed" | "response.incomplete" | "error" | "response.error"
+    ) {
+        let status = error_code.as_deref().and_then(|code| {
+            if code == "previous_response_not_found" {
+                Some(400)
+            } else {
+                crate::gateway::provider_rejection::ProviderRejection::from_code(code)
+                    .map(|rejection| rejection.status())
+            }
+        });
+        if let Some(default_status) = status {
+            return Some(WsTerminalEvent {
+                status_code: value
+                    .get("status")
+                    .and_then(Value::as_u64)
+                    .filter(|status| (400..600).contains(status))
+                    .map_or(default_status, |status| status as u16),
+                usage: parse_ws_usage(&value),
+                error: error.or_else(|| error_code.clone()),
+                error_code,
+                is_usage_limit: false,
+                is_websocket_connection_limit: false,
+            });
+        }
+    }
     let usage_limit_signal = matches!(
         event_type.as_str(),
         "response.failed" | "response.incomplete" | "error"
@@ -4364,6 +4405,7 @@ fn inspect_ws_terminal_event(text: &str) -> Option<WsTerminalEvent> {
             status_code: 429,
             usage: parse_ws_usage(&value),
             error: error.or(Some(usage_limit_signal)),
+            error_code,
             is_usage_limit: true,
             is_websocket_connection_limit: false,
         });
@@ -4375,13 +4417,15 @@ fn inspect_ws_terminal_event(text: &str) -> Option<WsTerminalEvent> {
             status_code: 200,
             usage: parse_ws_usage(&value),
             error: None,
+            error_code,
             is_usage_limit: false,
             is_websocket_connection_limit: false,
         }),
         "response.failed" | "error" => Some(WsTerminalEvent {
             status_code: infer_ws_terminal_status(&value, error.as_deref()),
             usage: parse_ws_usage(&value),
-            error: error.or(error_code),
+            error: error.or_else(|| error_code.clone()),
+            error_code,
             is_usage_limit: false,
             is_websocket_connection_limit,
         }),
@@ -4392,6 +4436,7 @@ fn inspect_ws_terminal_event(text: &str) -> Option<WsTerminalEvent> {
             status_code: 200,
             usage: parse_ws_usage(&value),
             error: None,
+            error_code,
             is_usage_limit: false,
             is_websocket_connection_limit: false,
         }),
@@ -4399,6 +4444,7 @@ fn inspect_ws_terminal_event(text: &str) -> Option<WsTerminalEvent> {
             status_code: 502,
             usage: parse_ws_usage(&value),
             error: error.or_else(|| Some("连接中断（可能是网络波动或客户端主动取消）".to_string())),
+            error_code,
             is_usage_limit: false,
             is_websocket_connection_limit: false,
         }),
@@ -4420,7 +4466,10 @@ fn is_websocket_connection_limit_error(
 }
 
 fn is_previous_response_not_found_terminal(terminal: &WsTerminalEvent) -> bool {
-    if terminal.status_code != 400 {
+    if terminal.error_code.as_deref() == Some("previous_response_not_found") {
+        return matches!(terminal.status_code, 400 | 404);
+    }
+    if terminal.status_code != 400 || terminal.is_provider_rejection() {
         return false;
     }
     let Some(error) = terminal.error.as_deref() else {
@@ -4478,7 +4527,7 @@ fn parse_missing_ws_tool_call_error_message(message: &str) -> Option<(WsToolCall
 fn missing_ws_tool_call_from_terminal(
     terminal: &WsTerminalEvent,
 ) -> Option<(WsToolCallKind, String)> {
-    if terminal.status_code != 400 {
+    if terminal.status_code != 400 || is_previous_response_not_found_terminal(terminal) {
         return None;
     }
     parse_missing_ws_tool_call_error_message(terminal.error.as_deref()?)
@@ -4622,32 +4671,6 @@ fn extract_ws_error_message(value: &Value) -> Option<String> {
                 .filter(|message| !message.is_empty())
                 .map(str::to_string)
         })
-}
-
-fn extract_ws_error_code(value: &Value) -> Option<String> {
-    value
-        .get("error")
-        .and_then(|error| error.get("code"))
-        .and_then(Value::as_str)
-        .or_else(|| value.get("code").and_then(Value::as_str))
-        .or_else(|| {
-            value
-                .get("response")
-                .and_then(|response| response.get("error"))
-                .and_then(|error| error.get("code"))
-                .and_then(Value::as_str)
-        })
-        .or_else(|| {
-            value
-                .get("response")
-                .and_then(|response| response.get("status_details"))
-                .and_then(|details| details.get("error"))
-                .and_then(|error| error.get("code"))
-                .and_then(Value::as_str)
-        })
-        .map(str::trim)
-        .filter(|code| !code.is_empty())
-        .map(str::to_string)
 }
 
 fn insert_header(headers: &mut HeaderMap, name: &str, value: &str) -> Result<(), WsSessionError> {

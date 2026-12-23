@@ -1848,6 +1848,7 @@ fn websocket_response_create_keeps_codex_field_snapshot() {
                 "include": ["reasoning.encrypted_content"],
                 "service_tier": "priority",
                 "prompt_cache_key": "pc_ws_snapshot",
+                "prompt_cache_options": {"ttl":"12h"},
                 "text": { "format": { "type": "text" } },
                 "generate": false,
                 "client_metadata": {
@@ -1886,6 +1887,7 @@ fn websocket_response_create_keeps_codex_field_snapshot() {
         "parallel_tool_calls",
         "previous_response_id",
         "prompt_cache_key",
+        "prompt_cache_options",
         "reasoning",
         "service_tier",
         "store",
@@ -1903,6 +1905,7 @@ fn websocket_response_create_keeps_codex_field_snapshot() {
     assert_eq!(value["type"], "response.create");
     assert_eq!(value["instructions"], "  stay exactly\n");
     assert_eq!(value["previous_response_id"], "resp_previous");
+    assert_eq!(value["prompt_cache_options"], json!({"ttl":"12h"}));
     assert_eq!(value["generate"], false);
     assert_eq!(value["stream"], true);
     assert!(object.get("background").is_none());
@@ -2447,6 +2450,50 @@ fn upstream_websocket_account_rebase_strips_session_affinity_headers() {
             .and_then(|value| value.to_str().ok()),
         Some("beta-a")
     );
+}
+
+#[test]
+fn codex_compat_websocket_never_rotates_for_policy_or_budget_rejections() {
+    for (code, expected) in [
+        ("inference_hook_denied", 403),
+        ("budget_reached", 400),
+        ("organization_spend_limit_exceeded", 429),
+        ("spend_limit_reached", 429),
+    ] {
+        let frame = json!({"type":"response.failed","response":{"error":{
+            "code":code, "message":"You've hit your usage limit"
+        }}});
+        let terminal = inspect_ws_terminal_event(&frame.to_string()).unwrap();
+        assert_eq!(terminal.status_code, expected);
+        assert!(!terminal.is_usage_limit);
+        assert!(!terminal.should_rotate());
+        assert!(terminal.is_provider_rejection());
+    }
+    let throttled = inspect_ws_terminal_event(
+        r#"{"type":"error","status":429,"error":{"code":"rate_limit_exceeded"}}"#,
+    )
+    .unwrap();
+    assert!(throttled.should_rotate());
+}
+
+#[test]
+fn codex_compat_websocket_recognizes_structured_missing_history() {
+    for frame in [
+        json!({"type":"error","error":{"code":"previous_response_not_found"}}),
+        json!({"type":"error","status":400,"error":{"code":"previous_response_not_found","message":"Reference expired"}}),
+        json!({"type":"response.failed","response":{"error":{"code":"previous_response_not_found"}}}),
+    ] {
+        let terminal = inspect_ws_terminal_event(&frame.to_string()).unwrap();
+        assert!(
+            is_previous_response_not_found_terminal(&terminal),
+            "{frame}"
+        );
+        assert_eq!(terminal.status_code, 400);
+    }
+    let denied = inspect_ws_terminal_event(
+        r#"{"type":"error","status":403,"error":{"code":"inference_hook_denied","message":"Previous response not found"}}"#,
+    ).unwrap();
+    assert!(!is_previous_response_not_found_terminal(&denied));
 }
 
 #[test]

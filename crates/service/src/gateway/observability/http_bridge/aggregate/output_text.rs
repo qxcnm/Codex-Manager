@@ -16,6 +16,7 @@ pub(crate) struct UpstreamResponseUsage {
     pub completed_successfully: bool,
     /// Explicit response failure status, even when the SSE event name claims completion.
     pub explicit_failure: bool,
+    pub provider_rejection: Option<crate::gateway::provider_rejection::ProviderRejection>,
     /// ID observed in a successful upstream Responses completion.
     pub response_id: Option<String>,
     pub input_tokens: Option<i64>,
@@ -120,6 +121,7 @@ pub(in super::super) fn merge_usage(
 ) {
     target.completed_successfully |= source.completed_successfully;
     target.explicit_failure |= source.explicit_failure;
+    target.provider_rejection = target.provider_rejection.or(source.provider_rejection);
     if source.response_id.is_some() {
         target.response_id = source.response_id;
     }
@@ -248,6 +250,7 @@ fn parse_usage_from_object(usage: Option<&Map<String, Value>>) -> UpstreamRespon
     UpstreamResponseUsage {
         completed_successfully: false,
         explicit_failure: false,
+        provider_rejection: None,
         response_id: None,
         input_tokens,
         cached_input_tokens,
@@ -699,14 +702,17 @@ pub(in super::super) fn parse_usage_from_json(value: &Value) -> UpstreamResponse
         );
         is_response.then(|| value.get("status")).flatten()
     });
-    usage.explicit_failure = response_status
-        .and_then(Value::as_str)
-        .is_some_and(|status| {
-            matches!(
-                status,
-                "failed" | "error" | "incomplete" | "cancelled" | "canceled"
-            )
-        });
+    usage.provider_rejection =
+        crate::gateway::provider_rejection::ProviderRejection::from_payload(value);
+    usage.explicit_failure = usage.provider_rejection.is_some()
+        || response_status
+            .and_then(Value::as_str)
+            .is_some_and(|status| {
+                matches!(
+                    status,
+                    "failed" | "error" | "incomplete" | "cancelled" | "canceled"
+                )
+            });
     usage
 }
 

@@ -460,6 +460,8 @@ impl ChatCompletionsFromResponsesSseReader {
     fn error_chunk(&mut self, error: Value, saw_terminal: bool) -> Vec<u8> {
         if let Ok(mut collector) = self.usage_collector.lock() {
             collector.saw_terminal |= saw_terminal;
+            collector.usage.provider_rejection =
+                crate::gateway::provider_rejection::ProviderRejection::from_payload(&error);
             if let Some(message) = error.get("message").and_then(Value::as_str) {
                 collector
                     .terminal_error

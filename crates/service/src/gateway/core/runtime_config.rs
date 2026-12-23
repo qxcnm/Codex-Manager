@@ -1013,7 +1013,8 @@ pub(super) fn upstream_proxy_url() -> Option<String> {
 pub(crate) fn diagnostic_pool_proxies() -> Vec<String> {
     ensure_runtime_config_loaded();
     crate::lock_utils::read_recover(upstream_client_pool_lock(), "upstream_client_pool")
-        .proxies.clone()
+        .proxies
+        .clone()
 }
 
 pub(super) fn upstream_proxy_bypass_hosts() -> String {

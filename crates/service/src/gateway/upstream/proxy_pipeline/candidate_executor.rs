@@ -569,6 +569,7 @@ pub(in super::super) async fn execute_candidate_sequence(
             CandidateUpstreamDecision::RespondUpstream(mut resp) => {
                 let isolated_account_state = resp.isolates_account_state();
                 if !isolated_account_state
+                    && resp.provider_rejection().is_none()
                     && resp.status().as_u16() == 400
                     && !strip_session_affinity
                     && (incoming_turn_state.is_some() || setup.has_body_encrypted_content)

@@ -331,6 +331,15 @@ fn classify_protocol_prefix(
         }
 
         let parsed = serde_json::from_str::<Value>(data.as_str()).ok();
+        if parsed
+            .as_ref()
+            .and_then(crate::gateway::provider_rejection::ProviderRejection::from_payload)
+            .is_some()
+        {
+            // An explicit rejection overrides a generic rate-limit type or
+            // usage-limit message. Replay the original frames to this caller.
+            return PrefixDecision::Deliver;
+        }
         let is_incomplete_trailing_frame =
             has_incomplete_trailing_frame && index + 1 == frame_count;
         if is_incomplete_trailing_frame
@@ -493,6 +502,9 @@ async fn preflight_stream_response_with_timeouts(
     wall_clock_timeout: Option<Duration>,
 ) -> StreamPreflightOutcome {
     let status_code = response.status().as_u16();
+    if response.provider_rejection().is_some() {
+        return StreamPreflightOutcome::Ready(response);
+    }
     if status_code == 400 && super::super::model_route_scheduler::is_scheduled_request() {
         // A malformed request is not a recoverable model-route failure.
         return StreamPreflightOutcome::Ready(response);

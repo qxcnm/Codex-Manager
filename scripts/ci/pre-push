@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Format the branch tip Git is sending, even if the worktree has other edits.
+check_format() (
+  local rev="$1" ref="$2" base dir config
+  local -a paths=(Cargo.toml Cargo.lock crates vendor)
+  for config in rustfmt.toml .rustfmt.toml; do
+    if git cat-file -e "$rev:$config" 2>/dev/null; then
+      paths+=("$config")
+    fi
+  done
+  base="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+  dir="$(mktemp -d "$base/cm-rustfmt.XXXXXXXX")"
+  trap 'if [[ "$(cd "$dir" && pwd -P)" == "$base"/cm-rustfmt.???????? ]]; then rm -rf -- "$dir"; fi' EXIT
+  git archive --format=tar "$rev" -- "${paths[@]}" | tar -xf - -C "$dir"
+  echo "Checking Rust formatting for $ref ($rev)" >&2
+  if ! (cd "$dir" && cargo fmt --all -- --check); then
+    echo "Push blocked. Run cargo fmt --all, review and commit the formatting changes, then retry." >&2
+    exit 1
+  fi
+)
+
+while read -r local_ref local_oid remote_ref remote_oid; do
+  [[ "$remote_ref" == refs/heads/* && ! "$local_oid" =~ ^0+$ ]] || continue
+  check_format "$local_oid" "$remote_ref" </dev/null
+done

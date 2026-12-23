@@ -279,7 +279,11 @@ async fn tool_context_case(tool_search: bool, outcome: ToolContextOutcome) {
             "error": {"type": "invalid_request_error", "message": format!("No tool call found for {tool_label} output with call_id {output_call_id}.")}
         });
         if matches!(outcome, ToolContextOutcome::ExpiredPreviousId) {
-            error["error"]["message"] = json!("Invalid `previous_response_id`.");
+            if tool_search {
+                error = json!({"type":"error","error":{"code":"previous_response_not_found"}});
+            } else {
+                error["error"]["message"] = json!("Invalid `previous_response_id`.");
+            }
         }
         send_context_json(&mut resumed, error.clone()).await;
         if matches!(
@@ -581,4 +585,5 @@ async fn official_responses_websocket_tool_context_native_reconnect_without_resp
 async fn official_responses_websocket_recovers_expired_previous_id_on_a_new_socket() {
     let _guard = crate::test_env_guard();
     tool_context_case(false, ToolContextOutcome::ExpiredPreviousId).await;
+    tool_context_case(true, ToolContextOutcome::ExpiredPreviousId).await;
 }

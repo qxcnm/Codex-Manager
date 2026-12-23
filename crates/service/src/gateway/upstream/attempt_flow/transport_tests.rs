@@ -1451,7 +1451,7 @@ fn websocket_upstream_recovery_success_is_only_response_completed() {
 #[test]
 fn websocket_upstream_request_text_from_http_body_wraps_response_create() {
     let body = Bytes::from_static(
-        br#"{"model":"codex","input":"hello","stream":true,"stream_options":{"reasoning_summary_delivery":"sequential_cutoff"},"access_programs":{"cyber":"standard"},"reasoning":{"effort":"high"}}"#,
+        br#"{"model":"codex","input":"hello","stream":true,"prompt_cache_options":{"ttl":"30m"},"stream_options":{"reasoning_summary_delivery":"sequential_cutoff"},"access_programs":{"cyber":"standard"},"reasoning":{"effort":"high"}}"#,
     );
 
     let text = super::websocket_upstream_request_text_from_http_body(&body)
@@ -1459,6 +1459,7 @@ fn websocket_upstream_request_text_from_http_body_wraps_response_create() {
         .expect("non-empty body produces websocket frame");
     let value: serde_json::Value =
         serde_json::from_str(text.as_str()).expect("parse wrapped websocket frame");
+    assert_eq!(value["prompt_cache_options"]["ttl"], "30m");
 
     assert_eq!(
         value.get("type").and_then(serde_json::Value::as_str),

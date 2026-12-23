@@ -511,7 +511,10 @@ pub(super) fn seed_model_catalog_route(
         .expect("upsert V2 test model route");
 }
 
-fn test_managed_model(storage: &Storage, slug: &str) -> codexmanager_core::storage::ManagedModelV2 {
+pub(super) fn test_managed_model(
+    storage: &Storage,
+    slug: &str,
+) -> codexmanager_core::storage::ManagedModelV2 {
     if let Some(model) = storage
         .get_managed_model_v2(slug)
         .expect("get existing V2 test model")

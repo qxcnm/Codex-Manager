@@ -180,6 +180,7 @@ mod official_responses_http;
 #[path = "auth/openai_fallback.rs"]
 mod openai_fallback;
 mod protocol_adapter;
+pub(crate) mod provider_rejection;
 #[path = "request/request_entry.rs"]
 mod request_entry;
 #[path = "routing/request_gate.rs"]
@@ -983,7 +984,9 @@ pub(crate) fn current_upstream_proxy_url() -> Option<String> {
     runtime_config::upstream_proxy_url()
 }
 
-pub(crate) use runtime_config::{aggregate_api_should_bypass_upstream_proxy, diagnostic_pool_proxies};
+pub(crate) use runtime_config::{
+    aggregate_api_should_bypass_upstream_proxy, diagnostic_pool_proxies,
+};
 
 pub(crate) fn current_upstream_proxy_bypass_hosts() -> String {
     runtime_config::upstream_proxy_bypass_hosts()

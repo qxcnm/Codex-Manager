@@ -159,18 +159,20 @@ fn extract_instruction_text_from_content(content: &Value) -> Option<String> {
     match content {
         Value::String(text) => (!text.trim().is_empty()).then(|| text.to_string()),
         Value::Array(parts) => {
+            // The caller removes the whole message. Never discard a non-text
+            // part, annotation or malformed item while extracting instructions.
             let texts = parts
                 .iter()
-                .filter_map(|part| {
+                .map(|part| {
                     let obj = part.as_object()?;
                     let kind = obj.get("type").and_then(Value::as_str)?;
-                    if !matches!(kind, "input_text" | "output_text" | "text") {
+                    if obj.len() != 2 || !matches!(kind, "input_text" | "output_text" | "text") {
                         return None;
                     }
                     let text = obj.get("text").and_then(Value::as_str)?;
-                    (!text.trim().is_empty()).then(|| text.to_string())
+                    (!text.trim().is_empty()).then_some(text)
                 })
-                .collect::<Vec<_>>();
+                .collect::<Option<Vec<_>>>()?;
             (!texts.is_empty()).then(|| texts.join("\n\n"))
         }
         _ => None,
@@ -179,6 +181,13 @@ fn extract_instruction_text_from_content(content: &Value) -> Option<String> {
 
 fn extract_instruction_text_from_message_item(item: &Value) -> Option<String> {
     let obj = item.as_object()?;
+    if obj.get("type").is_some_and(|kind| kind != "message")
+        || obj
+            .keys()
+            .any(|key| !matches!(key.as_str(), "type" | "role" | "content"))
+    {
+        return None;
+    }
     let role = obj.get("role").and_then(Value::as_str)?;
     if !role.eq_ignore_ascii_case("developer") && !role.eq_ignore_ascii_case("system") {
         return None;
@@ -669,7 +678,9 @@ pub(crate) fn retain_codex_fields(path: &str, obj: &mut Map<String, Value>) -> V
             ],
         );
     }
-    retain_allowed_fields(
+    // Codex accepts only an explicit cache lifetime on standard Responses.
+    // Leave invalid options out just like other unsupported request fields.
+    let mut dropped = retain_allowed_fields(
         path,
         obj,
         &[
@@ -686,11 +697,27 @@ pub(crate) fn retain_codex_fields(path: &str, obj: &mut Map<String, Value>) -> V
             "stream_options",
             "include",
             "prompt_cache_key",
+            "prompt_cache_options",
             "client_metadata",
             "access_programs",
             "text",
         ],
-    )
+    );
+    if is_standard_responses_path(path)
+        && obj.get("prompt_cache_options").is_some_and(|options| {
+            !options.as_object().is_some_and(|options| {
+                options.len() == 1
+                    && matches!(
+                        options.get("ttl").and_then(Value::as_str),
+                        Some("30m" | "12h")
+                    )
+            })
+        })
+    {
+        obj.remove("prompt_cache_options");
+        dropped.push("prompt_cache_options".to_string());
+    }
+    dropped
 }
 
 pub(crate) fn apply_codex_http_request_rules(

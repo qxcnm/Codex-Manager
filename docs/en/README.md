@@ -258,6 +258,7 @@ If this project has helped you, donations are welcome!
 - System internal interface inventory: all desktop/service commands, RPC methods, and built-in plugin functions.
 - Local service: automatic startup with configurable port and listen address.
 - Local gateway: one OpenAI-compatible endpoint for Codex CLI, Gemini CLI, Claude Code, and third-party tools; supports Gemini to `/v1/responses`, SSE, tools, MCP, skills, and request/stream timeouts.
+- The Codex gateway preserves mixed text and image instructions and explicit `prompt_cache_options.ttl` values of `30m` or `12h`. It can recover expired WebSocket history when the complete conversation is available. Explicit spending limits and workspace policy denials stop retries.
 - Image generation: injects the official Codex `image_generation` tool for `/v1/responses` by default, passes explicitly provided tools through, and provides `/v1/images/generations` and `/v1/images/edits`; the Images API compatibility main model defaults to `gpt-6-luna`, while the injected image tool remains `gpt-image-2` and the two Image 2.5 variants are available for explicit selection.
 
 ## Screenshots

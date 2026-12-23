@@ -486,6 +486,71 @@ fn hybrid_aggregate_first_aggregate_only_failure_never_uses_account_pool() {
 }
 
 #[test]
+fn gateway_aggregate_rejection_never_retries_or_falls_back_to_an_account() {
+    let _lock = test_env_guard();
+    for (stream, status, code) in [
+        (false, 429, "project_spend_limit_exceeded"),
+        (true, 403, "inference_hook_denied"),
+    ] {
+        let dir = new_test_dir("codexmanager-hybrid-explicit-rejection");
+        let db = dir.join("codexmanager.db");
+        let _db = EnvGuard::set("CODEXMANAGER_DB_PATH", db.to_str().unwrap());
+        let storage = Storage::open(&db).unwrap();
+        storage.init().unwrap();
+        let error = serde_json::json!({"code":code, "message":"Request denied"});
+        let response = if stream {
+            let frame = serde_json::json!({"type":"response.failed","response":{"status":"failed","error":error}});
+            (
+                200,
+                format!("data: {frame}\n\n"),
+                "text/event-stream".into(),
+            )
+        } else {
+            (
+                status,
+                serde_json::json!({"error":error}).to_string(),
+                "application/json".into(),
+            )
+        };
+        // Both routes point at the fixture so it counts retries and account fallback.
+        let (addr, attempts, join) = start_mock_upstream_sequence_lenient_with_content_types(
+            vec![response],
+            Duration::from_millis(750),
+        );
+        let _base = EnvGuard::set(
+            "CODEXMANAGER_UPSTREAM_BASE_URL",
+            &format!("http://{addr}/backend-api/codex"),
+        );
+        let now = now_ts();
+        insert_active_account(&storage, "fallback", now);
+        insert_aggregate_api(&storage, "agg_denied", &addr, "/responses", now);
+        seed_dual_routes(&storage, "agg_denied");
+        insert_hybrid_aggregate_first_key(&storage, "gk_denied", "pk_denied", now);
+        let server = codexmanager_service::start_one_shot_server().unwrap();
+        let (actual, body) = post_http_raw(
+            &server.addr,
+            "/v1/responses",
+            &serde_json::json!({"model":MODEL,"input":"hello","stream":stream}).to_string(),
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", "Bearer pk_denied"),
+            ],
+        );
+        server.join();
+        join.join().unwrap();
+        assert_eq!(attempts.try_iter().count(), 1, "{code}");
+        assert_eq!(actual, if stream { 200 } else { status }, "{body}");
+        assert!(body.contains(code), "{body}");
+        let logs = storage
+            .list_request_logs(Some("key:=gk_denied"), 10)
+            .unwrap();
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].actual_source_kind.as_deref(), Some("aggregate_api"));
+        assert_eq!(logs[0].status_code, Some(i64::from(status)), "{code}");
+    }
+}
+
+#[test]
 fn hybrid_aggregate_first_dual_route_falls_back_once_and_preserves_tools() {
     let _lock = test_env_guard();
     let dir = new_test_dir("codexmanager-hybrid-aggregate-first-dual-fallback");

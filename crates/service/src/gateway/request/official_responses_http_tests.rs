@@ -5,6 +5,90 @@ use super::{
 use serde_json::{json, Value};
 
 #[test]
+fn codex_compat_preserves_only_valid_explicit_cache_options() {
+    for compat in [false, true] {
+        for ttl in ["30m", "12h"] {
+            let mut body = json!({
+                "model":"codex", "input":[], "prompt_cache_key":"thread",
+                "prompt_cache_options":{"ttl":ttl}, "request_country":"XX", "unknown":true
+            });
+            apply_codex_http_request_rules(
+                "/v1/responses?test=1",
+                body.as_object_mut().unwrap(),
+                compat,
+                None,
+                false,
+                None,
+            );
+            assert_eq!(body["prompt_cache_options"], json!({"ttl":ttl}));
+            assert_eq!(body["prompt_cache_key"], "thread");
+            assert!(body.get("request_country").is_none());
+            assert!(body.get("unknown").is_none());
+            super::retain_codex_fields("/v1/responses/compact", body.as_object_mut().unwrap());
+            assert!(body.get("prompt_cache_options").is_none());
+        }
+    }
+    for options in [
+        json!(null),
+        json!("12h"),
+        json!({}),
+        json!({"ttl":12}),
+        json!({"ttl":"24h"}),
+        json!({"ttl":"30m","other":true}),
+    ] {
+        let mut body = json!({"input":[], "prompt_cache_options":options});
+        let result = apply_codex_http_request_rules(
+            "/v1/responses",
+            body.as_object_mut().unwrap(),
+            false,
+            None,
+            false,
+            None,
+        );
+        assert!(body.get("prompt_cache_options").is_none());
+        assert_eq!(result.dropped_keys, ["prompt_cache_options"]);
+    }
+}
+
+#[test]
+fn codex_compat_only_hoists_lossless_leading_text() {
+    for extra in [
+        json!({"type":"input_image","image_url":"https://example.invalid/image"}),
+        json!({"type":"input_audio","data":"example"}),
+        json!({"type":"input_text","text":"second","annotations":[{}]}),
+        json!({"type":"input_text","text":null}),
+    ] {
+        let mixed = json!({"role":"system","content":[{"type":"input_text","text":"rules"},extra]});
+        let mut body = json!({"input":[{"role":"developer","content":"first"},mixed,
+            {"role":"developer","content":"later"},{"role":"user","content":"hi"}]});
+        apply_codex_http_request_rules(
+            "/v1/responses",
+            body.as_object_mut().unwrap(),
+            false,
+            None,
+            false,
+            None,
+        );
+        assert_eq!(body["instructions"], "first");
+        assert_eq!(body["input"][0]["role"], "developer");
+        assert_eq!(body["input"][0]["content"], mixed["content"]);
+        assert_eq!(body["input"][1]["content"], "later");
+    }
+    let message = json!({"role":"developer","content":"rules","id":"msg_1"});
+    let mut body = json!({"input":message});
+    apply_codex_http_request_rules(
+        "/v1/responses",
+        body.as_object_mut().unwrap(),
+        true,
+        None,
+        false,
+        None,
+    );
+    assert_eq!(body["input"][0], message);
+    assert!(body.get("prompt_cache_options").is_none());
+}
+
+#[test]
 fn responses_http_normalizer_preserves_official_shape_and_unknown_fields() {
     let body = serde_json::to_vec(&json!({
         "model": "gpt-5.4",
