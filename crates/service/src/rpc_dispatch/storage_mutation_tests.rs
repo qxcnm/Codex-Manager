@@ -273,6 +273,50 @@ async fn plugin_status_contract(seaorm: bool) {
     assert!(task.next_run_at.is_some());
 }
 
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn web_admin_can_edit_and_reassign_api_keys_on_both_backends() {
+    // Account-mode Web sessions carry a user ID even for administrators.
+    let admin = RpcActor::from_parts(Some("admin"), Some("web-admin"));
+    let member = RpcActor::from_parts(Some("member"), Some("bob"));
+    for seaorm in [false, true] {
+        let store = fixture(seaorm).await;
+        let state = AppState::with_storage(store.clone());
+        for (previous, next) in [(None, "alice"), (Some("alice"), "bob")] {
+            let params = serde_json::json!({"id": "unowned", "name": next});
+            let denied = call(
+                state.clone(),
+                "apikey/updateModel",
+                Some(params.clone()),
+                &member,
+            )
+            .await;
+            assert_eq!(denied["errorCode"], "permission_denied");
+
+            // The Web form saves configuration before setting the owner.
+            let updated = call(state.clone(), "apikey/updateModel", Some(params), &admin).await;
+            assert_eq!(updated, serde_json::json!({"ok": true}));
+            let key = store.api_key("unowned".into()).await.unwrap().unwrap();
+            assert_eq!(key.name.as_deref(), Some(next));
+            let owner = store.api_key_owner(key.id.clone()).await.unwrap();
+            assert_eq!(owner.and_then(|o| o.owner_user_id).as_deref(), previous);
+
+            let assigned = call(
+                state.clone(),
+                "accountManager/apiKeyOwners/set",
+                Some(serde_json::json!({
+                    "keyId": key.id, "ownerKind": "user", "ownerUserId": next
+                })),
+                &admin,
+            )
+            .await;
+            assert_eq!(assigned["ownerUserId"], next);
+            let owner = store.api_key_owner(key.id).await.unwrap().unwrap();
+            assert_eq!(owner.owner_user_id.as_deref(), Some(next));
+        }
+    }
+}
+
 async fn mutation_contract(seaorm: bool) {
     let store = fixture(seaorm).await;
     let state = AppState::with_storage(store.clone());

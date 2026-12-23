@@ -241,6 +241,7 @@ PatewayAI는 공식 고품질 모델 API 중계에 집중하며 Claude와 Codex 
 - [한도 초기화 후 자동 깨우기(중국어)](../zh-CN/额度重置自动唤醒.md): 소진된 5시간 한도의 초기화 시각이 되면 짧은 준비 메시지를 기본으로 전송합니다. 계정별 또는 일괄 활성화·비활성화를 지원하여 다음 한도 새로고침을 기다리는 시간을 줄입니다.
 - 계정 인증: `chatgpt.com` 브라우저 OAuth와 Device Code 로그인, 콜백 URL 수동 붙여넣기.
 - 플랫폼 Key: 임의 생성 또는 고정 Key 지정, 비활성화, 삭제, 모델 바인딩, 추론 등급, 서비스 등급(요청 따르기 / Standard / Fast / Ultrafast / Flex)을 지원합니다. 사용자 지정 계정 그룹에 바인딩할 수 있으며, 계정 플랜 필터와의 교집합으로 허용된 풀 안에서만 순환합니다.
+- 웹에서 계정 로그인을 사용하면 관리자는 플랫폼 키를 만들거나 편집할 때 활성 멤버를 소유자로 지정하거나 다른 활성 멤버로 변경할 수 있습니다. 멤버는 자신의 키만 편집할 수 있으며 소유자를 변경할 수 없습니다.
 - 모델 관리: Model Catalog V2를 유일한 런타임 기준으로 사용하며 builtin/custom, 정수로 저장하는 세 가지 가격과 긴 컨텍스트 단계별 가격, 계정 풀/집계 API 라우트, instructions policy, 로컬 JSON preview/commit을 지원합니다. 모델을 선택한 뒤 Codex의 `model_catalog_json`에 적용할 수 있습니다.
 - 현재 builtin 카탈로그에는 12개 레코드가 있습니다. `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, GPT-5.6 세 모델, `gpt-5.5`, `gpt-image-2`, Image 2.5 변형 두 개까지 총 11개 모델이 기본 표시되며, `codex-auto-review`만 숨겨집니다.
 - `gpt-5.4`와 `gpt-5.4-mini`는 2026-08-31에 ChatGPT 로그인 방식의 Codex에서 retired되었고, `gpt-5.2`도 해당 로그인 경로에서 deprecated되었습니다. 일반 API 모델은 이 정리의 영향을 받지 않습니다. revision 9는 수정되지 않은 해당 builtin을 제거하지만 사용자 편집, 가격 tier, 기본값이 아닌 route, permission/API Key 연결은 custom 모델로 전환해 보존합니다. API Key 사용자는 같은 slug를 custom 모델로 명시적으로 추가할 수도 있습니다.

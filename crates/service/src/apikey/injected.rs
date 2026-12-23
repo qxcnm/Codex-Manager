@@ -211,6 +211,7 @@ pub(crate) async fn update(
         .api_key(id.to_owned())
         .await?
         .ok_or_else(|| "api key not found".to_owned())?;
+    let mut patch = ApiKeyConfigPatch::default();
     if !actor.is_admin() {
         let user = actor
             .user_id
@@ -222,14 +223,12 @@ pub(crate) async fn update(
         }) {
             return Err("permission_denied: apikey".into());
         }
+        // Recheck member ownership in the write transaction. Web admins also have a user ID.
+        patch.owner_user_id = Some(user);
     }
     if update_model {
         text_model(storage, model_slug.as_deref()).await?;
     }
-    let mut patch = ApiKeyConfigPatch {
-        owner_user_id: actor.user_id.clone(),
-        ..Default::default()
-    };
     if has_name {
         patch.name = Some(name.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()));
     }
