@@ -52,6 +52,7 @@ export interface AggregateApi {
   lastBalanceError: string | null;
   lastBalanceJson: string | null;
   modelSlugs: string[];
+  probeModels: string[];
 }
 
 export interface AggregateApiCreateResult {

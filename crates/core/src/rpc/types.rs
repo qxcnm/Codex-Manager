@@ -881,6 +881,9 @@ pub struct AggregateApiSummary {
     pub last_balance_json: Option<String>,
     #[serde(default)]
     pub model_slugs: Vec<String>,
+    /// Enabled upstream model IDs in the order used by connection tests.
+    #[serde(default)]
+    pub probe_models: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

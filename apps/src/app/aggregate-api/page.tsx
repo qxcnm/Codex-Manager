@@ -435,7 +435,7 @@ export default function AggregateApiPage() {
               <div>
                 <CardTitle>{t("上游连接")}</CardTitle>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {t("每次测试按优先级选择一条已启用的模型路由，向上游发送真实请求。")}
+                  {t("可选择已启用路由的上游模型，默认按优先级选择。点击「测试路由」会发送真实请求。")}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -597,6 +597,9 @@ export default function AggregateApiPage() {
                               feedback={feedback}
                               ready={isServiceReady}
                               hasRoutes={api.modelSlugs.length > 0}
+                              models={api.probeModels}
+                              model={connectionTests.modelFor(api)}
+                              onModelChange={(model) => connectionTests.selectModel(api, model)}
                               onTest={() => connectionTests.test(api)}
                             />
                           </TableCell>

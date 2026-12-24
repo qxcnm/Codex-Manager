@@ -211,8 +211,9 @@ pub async fn service_aggregate_api_delete(
 pub async fn service_aggregate_api_test_connection(
     addr: Option<String>,
     id: String,
+    upstream_model: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let params = serde_json::json!({ "id": id });
+    let params = serde_json::json!({ "id": id, "upstreamModel": upstream_model });
     rpc_call_in_background("aggregateApi/testConnection", addr, Some(params)).await
 }
 

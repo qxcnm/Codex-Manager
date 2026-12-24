@@ -816,11 +816,13 @@ export const accountClient = {
   async testAggregateApiConnection(
     apiId: string,
     addr?: string | null,
+    upstreamModel?: string,
   ): Promise<AggregateApiTestResult> {
     const result = await invoke<unknown>(
       "service_aggregate_api_test_connection",
       withAddr({
         id: apiId,
+        ...(upstreamModel ? { upstreamModel } : {}),
         ...(addr === undefined ? {} : { addr: addr || null }),
       }),
     );

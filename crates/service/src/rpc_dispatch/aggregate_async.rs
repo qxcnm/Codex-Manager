@@ -31,9 +31,14 @@ pub(crate) async fn try_handle_aggregate_request_async(
         .or_else(|| super::str_param(req, "apiId"))
         .unwrap_or("");
     let result = match req.method.as_str() {
-        "aggregateApi/testConnection" => super::value_or_error(
-            crate::aggregate_api::test_aggregate_api_connection_async(api_id).await,
-        ),
+        "aggregateApi/testConnection" => {
+            super::value_or_error(match super::aggregate_api::probe_model_param(req) {
+                Ok(model) => {
+                    crate::aggregate_api::test_aggregate_api_connection_async(api_id, model).await
+                }
+                Err(error) => Err(error),
+            })
+        }
         "aggregateApi/refreshBalance" => super::value_or_error(
             crate::aggregate_api::refresh_aggregate_api_balance_async(api_id).await,
         ),

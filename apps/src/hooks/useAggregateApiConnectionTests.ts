@@ -27,6 +27,7 @@ type Target = {
   id: string;
   name: string;
   previousTestAt: number;
+  upstreamModel?: string;
 };
 
 function rowKey(addr: string | null, id: string) {
@@ -44,9 +45,9 @@ export function useAggregateApiConnectionTests(serviceAddr: string | null, ready
   const mutation = useMutation({
     retry: false,
     networkMode: "always",
-    mutationFn: async ({ id, addr }: Target) => {
+    mutationFn: async ({ id, addr, upstreamModel }: Target) => {
       try {
-        const result = await accountClient.testAggregateApiConnection(id, addr);
+        const result = await accountClient.testAggregateApiConnection(id, addr, upstreamModel);
         return connectionResult(id, result);
       } catch (error) {
         // Keep raw provider and RPC errors out of the mutation cache as well.
@@ -54,15 +55,15 @@ export function useAggregateApiConnectionTests(serviceAddr: string | null, ready
       }
     },
     // Hook-level callbacks run for every request, including out-of-order replies.
-    onSettled: (result, _error, { id, addr, name, previousTestAt }) => {
+    onSettled: (result, _error, { id, addr, name, previousTestAt, upstreamModel }) => {
       const key = rowKey(addr, id);
       pending.current.delete(key);
       const feedback = result ?? { status: "unknown" };
-      setAttempts((current) => new Map(current).set(key, { previousTestAt, feedback }));
+      setAttempts((current) => new Map(current).set(key, { previousTestAt, upstreamModel, feedback }));
       void queryClient.invalidateQueries({ queryKey: buildAggregateApiListQueryKey(addr) });
       if (normalizeQueryServiceAddress(useAppStore.getState().serviceStatus.addr) !== addr) return;
 
-      const description = [name, connectionMetrics(feedback), connectionHint(feedback, t)]
+      const description = [name, upstreamModel, connectionMetrics(feedback), connectionHint(feedback, t)]
         .filter(Boolean).join(" · ");
       if (feedback.status === "success") {
         toast.success(t("连通性测试成功"), { description });
@@ -74,18 +75,37 @@ export function useAggregateApiConnectionTests(serviceAddr: string | null, ready
     },
   });
 
-  function test(api: AggregateApi) {
-    const key = rowKey(serviceAddr, api.id);
-    if (!ready || !api.modelSlugs.length || pending.current.has(key)) return;
-    pending.current.add(key);
-    const previous = attempts.get(key);
-    const previousTestAt = Math.max(
+  function modelFor(api: AggregateApi) {
+    const selected = attempts.get(rowKey(serviceAddr, api.id))?.upstreamModel;
+    return selected && api.probeModels.includes(selected) ? selected : api.probeModels[0];
+  }
+
+  function lastTestAt(api: AggregateApi, previous?: ConnectionAttempt) {
+    return Math.max(
       api.lastTestAt ?? 0,
       previous?.previousTestAt ?? 0,
       previous?.feedback.testedAt ?? 0,
     );
-    setAttempts((current) => new Map(current).set(key, { previousTestAt, feedback: { status: "testing" } }));
-    mutation.mutate({ addr: serviceAddr, id: api.id, name: api.supplierName || api.id, previousTestAt });
+  }
+
+  function selectModel(api: AggregateApi, upstreamModel: string) {
+    const key = rowKey(serviceAddr, api.id);
+    if (pending.current.has(key) || !api.probeModels.includes(upstreamModel)) return;
+    setAttempts((current) => new Map(current).set(key, {
+      previousTestAt: lastTestAt(api, current.get(key)),
+      upstreamModel,
+      feedback: { status: "untested" },
+    }));
+  }
+
+  function test(api: AggregateApi) {
+    const key = rowKey(serviceAddr, api.id);
+    if (!ready || !api.modelSlugs.length || pending.current.has(key)) return;
+    pending.current.add(key);
+    const previousTestAt = lastTestAt(api, attempts.get(key));
+    const upstreamModel = modelFor(api);
+    setAttempts((current) => new Map(current).set(key, { previousTestAt, upstreamModel, feedback: { status: "testing" } }));
+    mutation.mutate({ addr: serviceAddr, id: api.id, name: api.supplierName || api.id, previousTestAt, upstreamModel });
   }
 
   function feedbackFor(api: AggregateApi) {
@@ -105,5 +125,5 @@ export function useAggregateApiConnectionTests(serviceAddr: string | null, ready
     });
   }
 
-  return { test, feedbackFor, routesAdded };
+  return { test, modelFor, selectModel, feedbackFor, routesAdded };
 }

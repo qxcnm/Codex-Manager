@@ -916,6 +916,7 @@ export function normalizeAggregateApi(item: unknown): AggregateApi | null {
     lastBalanceJson:
       asString(source.lastBalanceJson ?? source.last_balance_json) || null,
     modelSlugs: asStringArray(source.modelSlugs ?? source.model_slugs),
+    probeModels: asStringArray(source.probeModels ?? source.probe_models),
   };
 }
 

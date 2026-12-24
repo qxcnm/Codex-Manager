@@ -21,6 +21,20 @@ fn api_id_param(req: &JsonRpcRequest) -> Option<&str> {
     super::str_param(req, "id").or_else(|| super::str_param(req, "apiId"))
 }
 
+pub(super) fn probe_model_param(req: &JsonRpcRequest) -> Result<Option<String>, String> {
+    match req
+        .params
+        .as_ref()
+        .and_then(|params| params.get("upstreamModel"))
+    {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(model)) if !model.trim().is_empty() => {
+            Ok(Some(model.clone()))
+        }
+        _ => Err("upstreamModel must be a non-empty string".to_owned()),
+    }
+}
+
 /// 函数 `try_handle`
 ///
 /// 作者: gaohongshun
@@ -147,7 +161,10 @@ pub(super) fn try_handle(req: &JsonRpcRequest, actor: &RpcActor) -> Option<JsonR
         }
         "aggregateApi/testConnection" => {
             let api_id = api_id_param(req).unwrap_or("");
-            super::value_or_error(test_aggregate_api_connection(api_id))
+            super::value_or_error(
+                probe_model_param(req)
+                    .and_then(|model| test_aggregate_api_connection(api_id, model)),
+            )
         }
         "aggregateApi/refreshBalance" => {
             let api_id = api_id_param(req).unwrap_or("");

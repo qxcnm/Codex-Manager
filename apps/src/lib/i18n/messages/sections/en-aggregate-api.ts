@@ -80,8 +80,9 @@ export const EN_AGGREGATE_API_MESSAGES: MessageCatalog = {
   测试失败: "Tests failed",
   "测试中...": "Testing...",
   上游连接: "Upstream connections",
-  "每次测试按优先级选择一条已启用的模型路由，向上游发送真实请求。":
-    "Each test selects one enabled model route by priority and sends a real request to the upstream provider.",
+  "可选择已启用路由的上游模型，默认按优先级选择。点击「测试路由」会发送真实请求。":
+    "Choose an upstream model from enabled routes. The highest priority route is selected by default. Test route sends a real request.",
+  "所选模型路由已失效，请重新选择后测试。": "The selected route is no longer available. Choose another model and try again.",
   "去关联模型": "Link models",
   "请先关联模型或启用已有路由。": "Link a model or enable an existing route first.",
   "测试结果未知": "Test result unknown",

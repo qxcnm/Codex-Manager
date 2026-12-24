@@ -117,6 +117,7 @@ pub(crate) async fn fetch_aggregate_api_models_async(
 
 pub(crate) async fn test_aggregate_api_connection_async(
     api_id: &str,
+    upstream_model: Option<String>,
 ) -> Result<AggregateApiTestResult, String> {
     if api_id.is_empty() {
         return Err("aggregate api id required".to_string());
@@ -130,7 +131,10 @@ pub(crate) async fn test_aggregate_api_connection_async(
     let probe_model = run_aggregate_storage(move || {
         let handle = open_storage().ok_or_else(|| "storage unavailable".to_owned())?;
         let storage = crate::account::remote_storage::AccountStorage::new(&handle);
-        configured_aggregate_probe_model(&storage, &probe_api_id)
+        probe_routes::routes_by_api(&storage, Some(&probe_api_id))?
+            .remove(&probe_api_id)
+            .unwrap_or_default()
+            .select(upstream_model)
     })
     .await?;
     let client = gateway::async_upstream_client_for_aggregate_url(api.url.as_str());

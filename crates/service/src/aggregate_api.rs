@@ -17,6 +17,7 @@ use crate::storage_helpers::{generate_aggregate_api_id, open_storage};
 mod model_association;
 mod network;
 mod operations;
+mod probe_routes;
 #[cfg(test)]
 use network::{probe_claude_endpoint, probe_codex_endpoint, query_generic_balance_path};
 pub(crate) use operations::{
@@ -1121,56 +1122,45 @@ pub(crate) fn list_aggregate_apis() -> Result<Vec<AggregateApiSummary>, String> 
     let items = storage
         .list_aggregate_api_summaries()
         .map_err(|err| format!("load aggregate api list failed: {err}"))?;
-    let mut models_by_api = std::collections::HashMap::<String, Vec<String>>::new();
-    for model in storage
-        .list_managed_models_v2(true)
-        .map_err(|err| format!("load model catalog V2 routes failed: {err}"))?
-    {
-        for route in model
-            .routes
-            .into_iter()
-            .filter(|route| route.enabled && route.source_kind == "aggregate_api")
-        {
-            models_by_api
-                .entry(route.source_id)
-                .or_default()
-                .push(model.slug.clone());
-        }
-    }
+    let mut routes_by_api = probe_routes::routes_by_api(storage, None)?;
     Ok(items
         .into_iter()
-        .map(|item| AggregateApiSummary {
-            model_slugs: models_by_api.remove(item.id.as_str()).unwrap_or_default(),
-            id: item.id,
-            provider_type: item.provider_type,
-            supplier_name: item.supplier_name,
-            sort: item.sort,
-            url: item.url,
-            auth_type: item.auth_type,
-            auth_params: item
-                .auth_params_json
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok()),
-            action: item.action,
-            model_override: item.model_override,
-            user_agent: item.user_agent,
-            status: item.status,
-            created_at: item.created_at,
-            updated_at: item.updated_at,
-            last_test_at: item.last_test_at,
-            last_test_status: item.last_test_status,
-            last_test_error: item.last_test_error,
-            balance_query_enabled: item.balance_query_enabled,
-            balance_query_template: item.balance_query_template,
-            balance_query_base_url: item.balance_query_base_url,
-            balance_query_user_id: item.balance_query_user_id,
-            balance_query_config_json: item.balance_query_config_json,
-            last_balance_at: item.last_balance_at,
-            last_balance_status: item.last_balance_status,
-            last_balance_error: item.last_balance_error,
-            last_balance_json: item.last_balance_json,
+        .map(|item| {
+            let mut routes = routes_by_api.remove(&item.id).unwrap_or_default();
+            AggregateApiSummary {
+                probe_models: routes.probe_models(),
+                model_slugs: routes.model_slugs,
+                id: item.id,
+                provider_type: item.provider_type,
+                supplier_name: item.supplier_name,
+                sort: item.sort,
+                url: item.url,
+                auth_type: item.auth_type,
+                auth_params: item
+                    .auth_params_json
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok()),
+                action: item.action,
+                model_override: item.model_override,
+                user_agent: item.user_agent,
+                status: item.status,
+                created_at: item.created_at,
+                updated_at: item.updated_at,
+                last_test_at: item.last_test_at,
+                last_test_status: item.last_test_status,
+                last_test_error: item.last_test_error,
+                balance_query_enabled: item.balance_query_enabled,
+                balance_query_template: item.balance_query_template,
+                balance_query_base_url: item.balance_query_base_url,
+                balance_query_user_id: item.balance_query_user_id,
+                balance_query_config_json: item.balance_query_config_json,
+                last_balance_at: item.last_balance_at,
+                last_balance_status: item.last_balance_status,
+                last_balance_error: item.last_balance_error,
+                last_balance_json: item.last_balance_json,
+            }
         })
         .collect())
 }
@@ -1749,57 +1739,11 @@ pub(crate) fn associate_aggregate_api_models_with_metadata(
     model_association::associate(api_id, upstream_models, display_names, model_metadata)
 }
 
-/// 函数 `test_aggregate_api_connection`
-///
-/// 作者: gaohongshun
-///
-/// 时间: 2026-04-02
-///
-/// # 参数
-/// - crate: 参数 crate
-///
-/// # 返回
-/// 返回函数执行结果
-fn configured_aggregate_probe_model(
-    storage: &codexmanager_core::storage::Storage,
-    api_id: &str,
-) -> Result<String, String> {
-    let storage = &crate::account::remote_storage::AccountStorage::new(&storage);
-    let mut routes = storage
-        .list_managed_models_v2(true)
-        .map_err(|err| format!("read model catalog V2 routes failed: {err}"))?
-        .into_iter()
-        .flat_map(|model| {
-            model
-                .routes
-                .into_iter()
-                .filter(move |route| {
-                    route.enabled
-                        && route.source_kind == "aggregate_api"
-                        && route.source_id == api_id
-                        && !route.upstream_model.trim().is_empty()
-                })
-                .map(move |route| (route.priority, model.sort_order, route.upstream_model))
-        })
-        .collect::<Vec<_>>();
-    routes.sort_by(|left, right| {
-        right
-            .0
-            .cmp(&left.0)
-            .then_with(|| left.1.cmp(&right.1))
-            .then_with(|| left.2.cmp(&right.2))
-    });
-    routes
-        .into_iter()
-        .next()
-        .map(|(_, _, model)| model)
-        .ok_or_else(|| "aggregate api has no enabled model catalog V2 route".to_string())
-}
-
 pub(crate) fn test_aggregate_api_connection(
     api_id: &str,
+    upstream_model: Option<String>,
 ) -> Result<AggregateApiTestResult, String> {
-    operations::run_aggregate_future(test_aggregate_api_connection_async(api_id))
+    operations::run_aggregate_future(test_aggregate_api_connection_async(api_id, upstream_model))
 }
 
 pub(crate) fn refresh_aggregate_api_balance(

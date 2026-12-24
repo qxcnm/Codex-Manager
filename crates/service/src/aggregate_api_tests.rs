@@ -137,6 +137,96 @@ fn list_aggregate_apis_reads_model_assignments_from_v2_routes_only() {
     assert_eq!(items[0].id, "agg-listed");
     assert_eq!(items[0].user_agent.as_deref(), Some("Aggregate-Listed/1.0"));
     assert_eq!(items[0].model_slugs, vec!["gpt-6-sol".to_string()]);
+    assert_eq!(items[0].probe_models, ["provider-visible"]);
+}
+
+#[tokio::test]
+async fn aggregate_probe_uses_only_the_selected_enabled_upstream_model() {
+    use codexmanager_core::rpc::types::{JsonRpcMessage, JsonRpcRequest};
+
+    let _lock = crate::test_env_guard();
+    let db_path = new_test_dir("aggregate-probe-selection").join("codexmanager.db");
+    let _guard = EnvGuard::set("CODEXMANAGER_DB_PATH", db_path.to_string_lossy().as_ref());
+    let storage = Storage::open(&db_path).unwrap();
+    storage.init().unwrap();
+    let server = Server::http("127.0.0.1:0").unwrap();
+    let mut api = aggregate_api_with_action(None);
+    api.url = format!("http://{}", server.server_addr());
+    storage.insert_aggregate_api(&api).unwrap();
+    storage
+        .upsert_aggregate_api_secret(&api.id, "fixture")
+        .unwrap();
+    let mut model = storage.get_managed_model_v2("gpt-6-sol").unwrap().unwrap();
+    for (source, name, priority, enabled) in [
+        ("agg-test", "z-default", 10, true),
+        ("agg-test", "a-alternative", 2, true),
+        ("agg-test", "disabled", 20, false),
+        ("other-api", "other-model", 30, true),
+    ] {
+        model.routes.push(ModelRouteV2 {
+            source_kind: "aggregate_api".into(),
+            source_id: source.into(),
+            upstream_model: name.into(),
+            enabled,
+            priority,
+            weight: 1,
+            ..Default::default()
+        });
+    }
+    storage
+        .upsert_managed_model_v2(&ManagedModelV2Upsert {
+            model,
+            ..Default::default()
+        })
+        .unwrap();
+
+    let items = list_aggregate_apis().unwrap();
+    assert_eq!(items[0].model_slugs, ["gpt-6-sol"]);
+    assert_eq!(items[0].probe_models, ["z-default", "a-alternative"]);
+    let request = |params| JsonRpcRequest {
+        id: 1.into(),
+        method: "aggregateApi/testConnection".into(),
+        params: Some(params),
+        trace: None,
+    };
+    let actor = crate::RpcActor::system_admin();
+    for invalid in ["disabled", "other-model", "gpt-6-sol", ""] {
+        let req = request(serde_json::json!({"id": api.id, "upstreamModel": invalid}));
+        let JsonRpcMessage::Response(response) = crate::handle_request(req) else {
+            panic!("expected a probe response");
+        };
+        assert!(response.result["error"].is_string());
+    }
+    assert!(list_aggregate_apis().unwrap()[0].last_test_at.is_none());
+
+    let received = thread::spawn(move || {
+        let mut models = Vec::new();
+        for _ in 0..2 {
+            let mut req = server
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap()
+                .unwrap();
+            assert_eq!(req.url(), "/v1/messages?beta=true");
+            let body: Value = serde_json::from_reader(req.as_reader()).unwrap();
+            models.push(body["model"].as_str().unwrap().to_owned());
+            req.respond(Response::from_string("{}")).unwrap();
+        }
+        models
+    });
+    let req = request(serde_json::json!({"apiId": api.id, "upstreamModel": "a-alternative"}));
+    let Some(JsonRpcMessage::Response(selected)) =
+        crate::rpc_dispatch::try_handle_network_request_async(&req, &actor).await
+    else {
+        panic!("expected async probe response");
+    };
+    assert_eq!(selected.result["ok"], true);
+    let JsonRpcMessage::Response(default) =
+        crate::handle_request(request(serde_json::json!({"id": api.id})))
+    else {
+        panic!("expected default probe response");
+    };
+    assert_eq!(default.result["ok"], true);
+    assert_eq!(received.join().unwrap(), ["a-alternative", "z-default"]);
 }
 
 #[test]
@@ -255,6 +345,26 @@ fn gemini_provider_type_is_normalized_independently() {
     assert_eq!(
         normalize_provider_type_value("compatible"),
         AGGREGATE_API_PROVIDER_COMPATIBLE
+    );
+}
+
+#[test]
+fn gemini_probe_uses_one_version_prefix_and_the_selected_model() {
+    let mut api = aggregate_api_with_action(None);
+    for suffix in ["", "/v1", "/v1beta", "/v1beta/models/"] {
+        api.url = format!("https://example.test{suffix}");
+        for model in ["chosen", "models/chosen"] {
+            assert_eq!(
+                super::network::gemini_probe_url(&api, model),
+                "https://example.test/v1beta/models/chosen:generateContent"
+            );
+        }
+    }
+    api.action = Some("/custom".into());
+    api.url = "https://example.test".into();
+    assert_eq!(
+        super::network::gemini_probe_url(&api, "chosen"),
+        "https://example.test/v1/custom"
     );
 }
 

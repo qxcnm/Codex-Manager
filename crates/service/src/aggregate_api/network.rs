@@ -390,15 +390,22 @@ pub(super) async fn probe_claude_endpoint(
     Ok(status_code)
 }
 
+pub(super) fn gemini_probe_url(api: &AggregateApi, model: &str) -> String {
+    if api.action.is_some() {
+        return normalize_probe_url(&api.url, &action_path_or_default(api, ""));
+    }
+    let models = models_endpoint(api, AGGREGATE_API_PROVIDER_GEMINI);
+    let model = model.strip_prefix("models/").unwrap_or(model);
+    format!("{models}/{model}:generateContent")
+}
+
 pub(super) async fn probe_gemini_endpoint(
     client: &reqwest::Client,
     api: &AggregateApi,
     secret: &str,
     model: &str,
 ) -> Result<i64, String> {
-    let default_path = format!("/v1beta/models/{model}:generateContent");
-    let probe_path = action_path_or_default(api, default_path.as_str());
-    let url = normalize_probe_url(api.url.as_str(), probe_path.as_str());
+    let url = gemini_probe_url(api, model);
     let builder = client.post(url.as_str());
     let (builder, updated_url) = apply_probe_auth(builder, url.clone(), api, secret)?;
     let builder = if updated_url != url {

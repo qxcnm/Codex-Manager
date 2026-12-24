@@ -38,6 +38,12 @@ test("missing routes and in-flight probes do not report an old success", () => {
     { status: "testing" });
 });
 
+test("removing a tested upstream model does not mark the remaining model connected", () => {
+  const attempt = { previousTestAt: 19, upstreamModel: "removed", feedback: { status: "success", testedAt: 20 } };
+  assert.deepEqual(connectionFeedback({ ...api, probeModels: ["other"] }, attempt), { status: "untested" });
+  assert.deepEqual(connectionFeedback({ ...api, probeModels: ["other", "removed"] }, attempt), attempt.feedback);
+});
+
 test("live success retains HTTP and zero latency over stale or same-second list refreshes", () => {
   const feedback = connectionResult(api.id, {
     id: "a", ok: true, statusCode: 200, latencyMs: 0, testedAt: 21, message: privateDetail,
@@ -109,7 +115,7 @@ test("all feedback hints and new actions have English, Korean and Russian transl
   for (const locale of ["en", "ko", "ru"]) {
     const messages = await loadModule(`i18n/messages/sections/${locale}-aggregate-api`);
     const catalog = messages[`${locale.toUpperCase()}_AGGREGATE_API_MESSAGES`];
-    for (const key of [...hints, "去关联模型", "测试结果未知", "每次测试按优先级选择一条已启用的模型路由，向上游发送真实请求。"]) {
+    for (const key of [...hints, "去关联模型", "测试结果未知", "所选模型路由已失效，请重新选择后测试。", "可选择已启用路由的上游模型，默认按优先级选择。点击「测试路由」会发送真实请求。"]) {
       assert.ok(catalog[key]?.trim() && catalog[key] !== key, `${locale}: ${key}`);
     }
   }

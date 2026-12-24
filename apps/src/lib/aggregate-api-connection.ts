@@ -5,10 +5,12 @@ export type ConnectionFeedback = {
   testedAt?: number;
   latencyMs?: number;
   httpStatus?: number;
+  routeUnavailable?: boolean;
 };
 
 export type ConnectionAttempt = {
   previousTestAt: number;
+  upstreamModel?: string;
   feedback: ConnectionFeedback;
 };
 
@@ -37,6 +39,9 @@ export function connectionRejection(message: string): ConnectionFeedback {
   if (message.includes("aggregate api has no enabled model catalog V2 route")) {
     return { status: "missing" };
   }
+  if (message.includes("selected aggregate api model route is unavailable")) {
+    return { status: "request-error", routeUnavailable: true };
+  }
   // unwrapRpcPayload rejects an ok:false probe without an error field this way.
   return { status: message === "操作失败" ? "failed" : "request-error" };
 }
@@ -49,6 +54,11 @@ export function connectionFeedback(api: AggregateApi, attempt?: ConnectionAttemp
   // cannot confirm these requests, even if a different test updated the row.
   const live = attempt?.feedback;
   if (live?.status === "missing" || live?.status === "request-error") return live;
+  // A background refresh can remove the selected model and change the picker
+  // back to the default. Its result must not follow the new selection.
+  if (attempt?.upstreamModel && !api.probeModels.includes(attempt.upstreamModel)) {
+    return { status: "untested" };
+  }
 
   // A rejected probe can lose its details in transport. Only newer persisted
   // history can fill them in; saving is best-effort and timestamps are seconds.
@@ -68,8 +78,9 @@ export function connectionFeedback(api: AggregateApi, attempt?: ConnectionAttemp
   };
 }
 
-export function connectionHint({ status, httpStatus }: ConnectionFeedback, t: (key: string) => string) {
+export function connectionHint({ status, httpStatus, routeUnavailable }: ConnectionFeedback, t: (key: string) => string) {
   if (status === "missing") return t("请先关联模型或启用已有路由。");
+  if (routeUnavailable) return t("所选模型路由已失效，请重新选择后测试。");
   if (status === "unknown") return t("请先核对最近的测试结果，避免重复请求。");
   if (status === "request-error") return t("请检查服务连接和聚合 API 配置。");
   if (status !== "failed") return "";

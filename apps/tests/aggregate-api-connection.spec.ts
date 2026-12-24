@@ -15,7 +15,7 @@ type Supplier = ReturnType<typeof supplier>;
 type ProbeResponse = { result: unknown } | { error: { message: string } };
 
 async function openAggregate(page: Page, items: Supplier[], probe: (id: string) => Promise<ProbeResponse>, discovery: unknown = { items: [] }) {
-  const calls: { id: string; addr: string }[] = [];
+  const calls: { id: string; addr: string; upstreamModel?: string }[] = [];
   const modelCalls: string[] = [];
   await page.route(/\/api\/runtime\/?(?:\?.*)?$/, (route) => route.fulfill({
     json: { mode: "web-gateway", rpcBaseUrl: "/api/rpc", canManageService: false },
@@ -32,7 +32,7 @@ async function openAggregate(page: Page, items: Supplier[], probe: (id: string) 
     if (method === "modelDiscovery/list") return reply(discovery);
     if (method === "aggregateApi/list") return reply({ items });
     if (method === "aggregateApi/testConnection") {
-      calls.push({ id: params.id, addr: params.addr });
+      calls.push({ id: params.id, addr: params.addr, upstreamModel: params.upstreamModel });
       const response = await probe(params.id);
       return route.fulfill({ json: { jsonrpc: "2.0", id, ...response } });
     }
@@ -63,6 +63,63 @@ function success(id: string) {
 }
 
 test.use({ locale: "zh-CN", viewport: { width: 1600, height: 1000 } });
+
+test("choosing a different upstream model only probes that model on demand", async ({ page }) => {
+  const pending = Promise.withResolvers<void>();
+  const a = { ...supplier("multi"), probeModels: ["z-default", "a-alternative"] };
+  const b = { ...supplier("single"), probeModels: ["single-upstream"] };
+  const { calls, modelCalls, row } = await openAggregate(page, [a, b], async (id) => {
+    await pending.promise;
+    return success(id);
+  });
+  const select = row(a.id).getByRole("combobox", { name: "测试模型" });
+  const value = select.locator('[data-slot="select-value"]');
+  try {
+    await expect(value).toHaveText("z-default");
+    await expect(row(b.id)).toContainText("single-upstream");
+    await select.click();
+    await expect(page.getByRole("option")).toHaveText(["z-default", "a-alternative"]);
+    await page.getByRole("option", { name: "a-alternative" }).click();
+    await expect(value).toHaveText("a-alternative");
+    await expect(row(a.id)).toContainText("未测试");
+    await expect(row(b.id)).toContainText("已连通");
+    expect(calls).toEqual([]);
+    await testButton(row(a.id)).click();
+    await expect(select).toBeDisabled();
+    await expect.poll(() => calls.length).toBe(1);
+    pending.resolve();
+    await expect(row(a.id)).toContainText("HTTP 200 · 23 ms");
+    await expect(value).toHaveText("a-alternative");
+    await select.click();
+    await page.getByRole("option", { name: "z-default" }).click();
+    await expect(row(a.id)).not.toContainText("HTTP 200");
+    await testButton(row(a.id)).click();
+    await expect(row(a.id)).toContainText("HTTP 200 · 23 ms");
+    await testButton(row(b.id)).click();
+    await expect(row(b.id)).toContainText("HTTP 200 · 23 ms");
+    expect(calls.map(({ id, upstreamModel }) => [id, upstreamModel])).toEqual([
+      [a.id, "a-alternative"], [a.id, "z-default"], [b.id, "single-upstream"],
+    ]);
+    expect(modelCalls).toEqual([]);
+  } finally {
+    pending.resolve();
+  }
+});
+
+test("a removed model never triggers an automatic retry on another route", async ({ page }) => {
+  const item = { ...supplier("stale"), probeModels: ["default", "removed"] };
+  const { calls, row } = await openAggregate(page, [item], async () => {
+    item.probeModels = ["default"];
+    return { result: { error: "selected aggregate api model route is unavailable" } };
+  });
+  await row(item.id).getByRole("combobox", { name: "测试模型" }).click();
+  await page.getByRole("option", { name: "removed" }).click();
+  await testButton(row(item.id)).click();
+  await expect(row(item.id)).toContainText("所选模型路由已失效");
+  await expect(row(item.id).getByRole("combobox")).toHaveCount(0);
+  await expect(row(item.id)).toContainText("default");
+  expect(calls.map((call) => call.upstreamModel)).toEqual(["removed"]);
+});
 
 test("malformed sync status leaves connection tests usable", async ({ page }) => {
   const { row } = await openAggregate(page, [supplier("available")], async (id) => success(id), {});
