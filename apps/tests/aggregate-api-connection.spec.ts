@@ -106,6 +106,24 @@ test("choosing a different upstream model only probes that model on demand", asy
   }
 });
 
+test("reloading after probing another model leaves the default model untested", async ({ page }) => {
+  const item = { ...supplier("reload"), probeModels: ["default", "alternate"], lastTestAt: 0, lastTestStatus: "" };
+  const { calls, row } = await openAggregate(page, [item], async (id) => {
+    item.lastTestAt = 101;
+    item.lastTestStatus = "success";
+    return success(id);
+  });
+  const picker = row(item.id).getByRole("combobox", { name: "测试模型" });
+  await picker.click();
+  await page.getByRole("option", { name: "alternate" }).click();
+  await testButton(row(item.id)).click();
+  await expect(row(item.id)).toContainText("已连通");
+  await page.reload();
+  await expect(picker).toContainText("default");
+  await expect(row(item.id)).toContainText("未测试");
+  expect(calls.map((call) => call.upstreamModel)).toEqual(["alternate"]);
+});
+
 test("a removed model never triggers an automatic retry on another route", async ({ page }) => {
   const item = { ...supplier("stale"), probeModels: ["default", "removed"] };
   const { calls, row } = await openAggregate(page, [item], async () => {

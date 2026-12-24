@@ -683,7 +683,7 @@ Gemini 模型同样在模型目录 V2 中手工新增并配置 route；管理员
 - 如果平台模型没有 enabled route，会返回 `model_unavailable: <model>`。
 - 候选源只保留 enabled route 引用的 active 聚合 API。
 - 每个候选独立使用自己的 route `upstreamModel`，请求体不会在候选间泄漏。
-- 在「连通性」列选择上游模型后，点击「测试路由」发送一次真实请求。切换模型不会发起请求、拉取模型或修改转发配置。
+- 在「连通性」列选择上游模型后，点击「测试路由」发送一次真实请求。切换模型不会发起请求、拉取模型或修改转发配置。历史结果按连接保存。多模型连接刷新页面后，默认模型显示为「未测试」，不会自动发送测试请求。
 - `aggregateApi/list` 的 `probeModels` 按路由优先级从高到低列出当前连接已启用的上游模型，重复名称只显示一次。`aggregateApi/testConnection` 可传入其中一个 `upstreamModel`，省略时沿用默认优先级。指定模型的路由已删除或禁用时，测试会报错并停止。
 
 ### User-Agent 优先级与适用范围

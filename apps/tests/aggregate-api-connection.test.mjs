@@ -44,6 +44,22 @@ test("removing a tested upstream model does not mark the remaining model connect
   assert.deepEqual(connectionFeedback({ ...api, probeModels: ["other", "removed"] }, attempt), attempt.feedback);
 });
 
+test("connection history without a model never confirms one of several probe models", () => {
+  const multi = { ...api, probeModels: ["default", "alternate"] };
+  assert.deepEqual(connectionFeedback(multi), { status: "untested" });
+  assert.deepEqual(connectionFeedback({ ...multi, lastTestStatus: "failed", lastTestError: probeError }),
+    { status: "untested" });
+  const pick = { previousTestAt: 18, upstreamModel: "alternate", feedback: { status: "untested" } };
+  assert.deepEqual(connectionFeedback(multi, pick), pick.feedback);
+  const failed = { ...pick, feedback: { status: "failed" } };
+  const history = { ...multi, lastTestStatus: "failed", lastTestError: probeError };
+  assert.deepEqual(connectionFeedback(history, failed), failed.feedback);
+  assert.equal(connectionFeedback({
+    ...history, lastTestError: probeError.replace("private-model", "alternate"),
+  }, failed).httpStatus, 401);
+  assert.equal(connectionFeedback({ ...api, probeModels: ["single"] }).status, "success");
+});
+
 test("live success retains HTTP and zero latency over stale or same-second list refreshes", () => {
   const feedback = connectionResult(api.id, {
     id: "a", ok: true, statusCode: 200, latencyMs: 0, testedAt: 21, message: privateDetail,

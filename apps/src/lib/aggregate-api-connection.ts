@@ -59,6 +59,14 @@ export function connectionFeedback(api: AggregateApi, attempt?: ConnectionAttemp
   if (attempt?.upstreamModel && !api.probeModels.includes(attempt.upstreamModel)) {
     return { status: "untested" };
   }
+  // Persisted results belong to the connection. With multiple models, only
+  // supplement a live failure if the service identifies the same model.
+  if (api.probeModels?.length > 1) {
+    const failedModel = /^provider=[\w-]+; model=([^;\r\n]+); /.exec(api.lastTestError ?? "")?.[1];
+    if (live?.status !== "failed" || !failedModel || failedModel !== attempt?.upstreamModel) {
+      return live ?? { status: "untested" };
+    }
+  }
 
   // A rejected probe can lose its details in transport. Only newer persisted
   // history can fill them in; saving is best-effort and timestamps are seconds.
