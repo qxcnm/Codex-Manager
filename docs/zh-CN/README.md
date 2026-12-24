@@ -260,6 +260,7 @@ PatewayAI 专注于官方高质量模型 API 中继，完整支持 Claude、Code
 - 设置页：支持“系统推导”按钮、单账号并发上限、上游代理、请求总超时、流式空闲超时、SSE 保活开关与间隔，以及更保守的高并发退化策略；SSE 保活默认开启，可通过 `CODEXMANAGER_SSE_KEEPALIVE_ENABLED=0`（或 `false`）关闭；实验性上游 WebSocket 可通过 `CODEXMANAGER_USE_WEBSOCKET_UPSTREAM=1` 开启，默认关闭
 - 系统内部接口总表：列出当前桌面端与服务端所有可对接命令、RPC 方法、以及插件内建函数
 - 本地服务：自动拉起、可自定义端口与监听地址
+- 账号用量详情分开展示工作区封顶状态和个人支出额度，保留点数或美元单位。托管 Codex 配置在 HTTPS 或本机回环 HTTP 下写入 `usage_url`。登录所用平台 Key 通过 `GET /v1/usage/me` 查询当前归属钱包中本 Key 的 UTC 当月美元实扣。账单缺失或不完整时返回 HTTP 404。Codex 客户端版本回退值为 `0.180.0`。
 - 本地网关：为 Codex CLI、Gemini CLI、Claude Code 和第三方工具提供统一 OpenAI 兼容入口；Gemini 请求可转发到 `/v1/responses`，并兼容 SSE、tools、MCP、skill、请求总超时与流式空闲超时等调用链路
 - Codex 网关保留图文混合指令和显式指定的 `prompt_cache_options.ttl`（`30m` 或 `12h`）。WebSocket 续接 ID 失效时，可用完整历史恢复会话。上游明确因工作区策略或支出超限拒绝请求时，网关停止重试。
 - 图片生成：默认按官方 Codex 行为为 `/v1/responses` 自动注入 `image_generation` tool，并支持显式 tool 透传、`/v1/images/generations` 与 `/v1/images/edits` 兼容入口；Images API 兼容入口默认主模型为 `gpt-6-luna`，默认图片工具模型仍为 `gpt-image-2`，并可显式选择两个 Image 2.5 变体

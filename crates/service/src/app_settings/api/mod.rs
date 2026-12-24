@@ -2,7 +2,7 @@ mod author_links;
 mod current;
 mod patch;
 
-use crate::initialize_storage_if_needed;
+use crate::{gateway, initialize_storage_if_needed};
 use serde_json::Value;
 
 pub(super) use super::env_overrides::{
@@ -144,4 +144,29 @@ pub(crate) fn apply_single_setting_patch(value: Value, key: &str) -> Result<Stri
         .get(key)
         .cloned()
         .ok_or_else(|| format!("missing prepared setting: {key}"))
+}
+
+// A pre-existing non-default version has no reliable provenance. Preserve it.
+// Recheck under the normal settings write lock after the network request.
+const AUTO_UA_VERSION: &str = "gateway.last_synced_user_agent_version";
+pub(super) fn apply_synced_user_agent_version(version: &str) -> Result<String, String> {
+    let _write = lock_settings_writes();
+    initialize_storage_if_needed()?;
+    let settings = super::store::list_app_settings_map_result()?;
+    if let Some(current) = settings.get(APP_SETTING_GATEWAY_USER_AGENT_VERSION_KEY) {
+        if current != default_gateway_user_agent_version()
+            && settings.get(AUTO_UA_VERSION) != Some(current)
+        {
+            return Ok(current.clone());
+        }
+    }
+    let value = gateway::normalize_codex_user_agent_version(version)?.to_string();
+    super::store::save_persisted_app_settings(&[
+        (
+            APP_SETTING_GATEWAY_USER_AGENT_VERSION_KEY.into(),
+            Some(value.clone()),
+        ),
+        (AUTO_UA_VERSION.into(), Some(value.clone())),
+    ])?;
+    gateway::set_codex_user_agent_version(&value)
 }

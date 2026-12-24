@@ -160,6 +160,10 @@ const USAGE_DETAILS = {
   accountId: "acct-plus-1",
   availabilityStatus: "available",
   usedPercent: 23,
+  spendControl: {
+    reached: true,
+    individualLimit: { unit: "usd", used: "1.000001", limit: "10.00", remainingPercent: 90 },
+  },
   windowMinutes: 300,
   resetsAt: 1_900_000_000,
   secondaryUsedPercent: 23,
@@ -354,6 +358,9 @@ test("accounts toolbar shows warmup button and tooltip", async ({ page }) => {
   const usageDialog = page.getByRole("dialog", { name: "用量详情" });
   await expect(usageDialog.getByRole("button", { name: "刷新 AT/RT" })).toBeVisible();
 
+  await expect(usageDialog.getByText("已达上限", { exact: true })).toBeAttached();
+  await expect(usageDialog.getByText("1.000001 / 10.00 USD")).toBeAttached();
+  await expect(usageDialog.getByText("剩余 90%", { exact: true })).toBeAttached();
   const usageScrollBody = usageDialog.locator(
     '[data-slot="usage-modal-scroll-body"]',
   );

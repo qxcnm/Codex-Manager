@@ -97,6 +97,16 @@ fn sync_gateway_user_agent_version_from_codex_latest_persists_runtime_version() 
             .expect("read persisted version"),
         Some("0.128.0".to_string())
     );
+    assert_eq!(
+        super::super::api::apply_synced_user_agent_version("0.129.0").unwrap(),
+        "0.129.0"
+    );
+    super::set_gateway_user_agent_version("0.177.1").unwrap();
+    assert_eq!(
+        super::super::api::apply_synced_user_agent_version("0.180.0").unwrap(),
+        "0.177.1"
+    );
+    assert_eq!(crate::current_gateway_user_agent_version(), "0.177.1");
     let _ = std::fs::remove_file(db_path);
 }
 

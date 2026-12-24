@@ -746,6 +746,14 @@ name = "Other"
     assert!(output.contains("wire_api = \"responses\""));
     assert!(output.contains("requires_openai_auth = true"));
     assert!(output.contains("supports_websockets = true"));
+    assert!(output.contains(r#"usage_url = "http://127.0.0.1:48770/v1/usage/me""#));
+    assert_eq!(
+        super::managed_usage_url("https://example.org/prefix/v1").as_deref(),
+        Some("https://example.org/prefix/v1/usage/me")
+    );
+    for base in ["http://remote.test/v1", "https://remote.test/?a=/v1"] {
+        assert!(super::managed_usage_url(base).is_none());
+    }
     assert!(output.contains("experimental_bearer_token = \"cm-managed-key\""));
     assert!(!output.contains("[model_providers.cm.auth]"));
     assert!(output.contains("model_catalog_json = \"/tmp/codexmanager/gateway-models.json\""));

@@ -70,6 +70,10 @@ async fn handle_gateway_request_inner(mut request: Request) -> Result<(), String
             }
         };
 
+    if request.url().split('?').next() == Some("/v1/usage/me") {
+        return super::local_usage::respond(request, &validated);
+    }
+
     let request = match super::maybe_respond_local_models(
         request,
         validated.trace_id.as_str(),

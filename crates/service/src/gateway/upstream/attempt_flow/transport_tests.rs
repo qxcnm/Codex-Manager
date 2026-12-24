@@ -606,6 +606,18 @@ fn spawn_mock_websocket_upstream(
     Receiver<String>,
     thread::JoinHandle<()>,
 ) {
+    spawn_ws_with_limit(response_text, None)
+}
+
+fn spawn_ws_with_limit(
+    response_text: &'static str,
+    limit: Option<usize>,
+) -> (
+    String,
+    Receiver<Vec<(String, String)>>,
+    Receiver<String>,
+    thread::JoinHandle<()>,
+) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock websocket upstream");
     listener
         .set_nonblocking(true)
@@ -624,7 +636,13 @@ fn spawn_mock_websocket_upstream(
             let (stream, _) = listener.accept().await.expect("accept websocket client");
             let mut websocket = accept_hdr_async_with_config(
                 stream,
-                |request: &WsServerRequest, response: WsServerResponse| {
+                |request: &WsServerRequest, mut response: WsServerResponse| {
+                    if let Some(limit) = limit {
+                        response.headers_mut().insert(
+                            "x-codex-websocket-max-message-bytes",
+                            limit.to_string().parse().unwrap(),
+                        );
+                    }
                     let headers = request
                         .headers()
                         .iter()
@@ -647,6 +665,15 @@ fn spawn_mock_websocket_upstream(
                 websocket.next().await
             {
                 let _ = frame_tx.send(text.to_string());
+            }
+            if response_text == "close-1009" {
+                let _ = websocket
+                    .close(Some(tokio_tungstenite::tungstenite::protocol::CloseFrame {
+                        code: 1009.into(),
+                        reason: "too large".into(),
+                    }))
+                    .await;
+                return;
             }
             let _ = websocket
                 .send(tokio_tungstenite::tungstenite::Message::Text(
@@ -2090,4 +2117,47 @@ async fn cancelling_native_async_send_before_headers_closes_upstream_socket() {
         .expect("cancelled header wait must close upstream socket")
         .unwrap();
     assert_eq!(read, 0);
+}
+
+#[test]
+fn send_websocket_upstream_request_limit_prevents_send_but_1009_is_terminal() {
+    let _env = crate::test_env_guard();
+    let _reload = RuntimeConfigReloadGuard;
+    let _proxy = EnvGuard::set("CODEXMANAGER_UPSTREAM_PROXY_URL", "");
+    let _list = EnvGuard::set("CODEXMANAGER_PROXY_LIST", "");
+    let _bypass = EnvGuard::set("NO_PROXY", "*");
+    crate::gateway::reload_runtime_config_from_env();
+    let body = Bytes::from(r#"{"model":"codex","input":"中文","stream":false}"#);
+    let text = super::websocket_upstream_request_text_from_http_body(&body)
+        .unwrap()
+        .unwrap();
+    for (limit, reply) in [
+        (text.len() - 1, ""),
+        (text.len(), r#"{"type":"response.completed"}"#),
+        (text.len(), "close-1009"),
+    ] {
+        let (url, _, frames, handle) = spawn_ws_with_limit(reply, Some(limit));
+        let result = crate::gateway::run_upstream_io(super::send_websocket_upstream_request(
+            &url,
+            "limit-test",
+            Some(Instant::now() + Duration::from_secs(5)),
+            &[],
+            &body,
+        ))
+        .unwrap();
+        if limit < text.len() {
+            assert!(result.err().unwrap().contains("before send"));
+            assert!(frames.recv_timeout(Duration::from_secs(2)).is_err());
+        } else {
+            let data = result.unwrap().read_all_bytes().unwrap();
+            assert_eq!(frames.recv_timeout(Duration::from_secs(2)).unwrap(), text);
+            let data = std::str::from_utf8(&data).unwrap();
+            assert!(data.contains(if reply == "close-1009" {
+                "websocket_message_too_large"
+            } else {
+                "response.completed"
+            }));
+        }
+        handle.join().unwrap();
+    }
 }

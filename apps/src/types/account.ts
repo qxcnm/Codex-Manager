@@ -9,6 +9,17 @@ export interface AccountUsage {
   secondaryUsedPercent: number | null;
   secondaryWindowMinutes: number | null;
   secondaryResetsAt: number | null;
+  spendControl?: {
+    reached: boolean | null;
+    noIndividualLimit: boolean;
+    individualLimit: {
+      unit: "usd" | "credit";
+      used: string;
+      limit: string;
+      remainingPercent: number | null;
+      resetsAt: number | null;
+    } | null;
+  } | null;
   creditsJson: string | null;
   capturedAt: number | null;
 }

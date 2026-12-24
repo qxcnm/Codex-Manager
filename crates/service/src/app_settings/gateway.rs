@@ -489,7 +489,7 @@ async fn sync_gateway_user_agent_version_from_codex_latest_url_async(
     registry_url: &str,
 ) -> Result<String, String> {
     let latest = fetch_codex_latest_version_from_url_async(registry_url).await?;
-    set_gateway_user_agent_version(latest.version.as_str())
+    super::api::apply_synced_user_agent_version(latest.version.as_str())
 }
 
 #[cfg(test)]

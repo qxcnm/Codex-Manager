@@ -7,6 +7,7 @@ const X_CODEX_IMAGE_TURN_ID_HEADER_NAME: &str = "x-codex-image-turn-id";
 
 #[derive(Clone, Default)]
 pub(crate) struct IncomingHeaderSnapshot {
+    guardian_reviewer: bool,
     authorization_present: bool,
     x_api_key_present: bool,
     authorization_bearer_strict: Option<String>,
@@ -51,6 +52,9 @@ impl IncomingHeaderSnapshot {
             };
             let name = name.as_str();
             let value = raw_value.trim();
+            if name.eq_ignore_ascii_case("x-codex-guardian") && value == "reviewer" {
+                snapshot.guardian_reviewer = true;
+            }
             if name.eq_ignore_ascii_case("Authorization") {
                 snapshot.authorization_present = true;
                 if snapshot.authorization_bearer_strict.is_none() {
@@ -211,6 +215,9 @@ impl IncomingHeaderSnapshot {
     pub(crate) fn from_request(request: &Request) -> Self {
         let mut snapshot = IncomingHeaderSnapshot::default();
         for header in request.headers() {
+            if header.field.equiv("x-codex-guardian") && header.value.trim() == "reviewer" {
+                snapshot.guardian_reviewer = true;
+            }
             if header.field.equiv("Authorization") {
                 snapshot.authorization_present = true;
                 let value = header.value.as_str().trim();
@@ -663,6 +670,10 @@ impl IncomingHeaderSnapshot {
     /// 返回函数执行结果
     pub(crate) fn passthrough_codex_headers(&self) -> &[(String, String)] {
         self.passthrough_codex_headers.as_slice()
+    }
+
+    pub(crate) fn guardian_reviewer(&self) -> bool {
+        self.guardian_reviewer
     }
 
     pub(crate) fn has_codex_image_turn_id(&self) -> bool {

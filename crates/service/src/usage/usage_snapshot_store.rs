@@ -636,6 +636,35 @@ mod tests {
     }
 
     #[test]
+    fn spend_control_round_trips_to_rpc_without_stale_status() {
+        let storage = open_storage();
+        let now = 2_000_000_000;
+        let mut payload = reserve_payload(now);
+        payload["spend_control"] = serde_json::json!({"reached":true,"individual_limit":{
+            "unit":"usd","used":"1.000001","limit":"10.00","remaining_percent":90,"reset_at":now+60
+        }});
+        store_at(&storage, payload, now, 2);
+        let snapshot = storage
+            .latest_usage_snapshot_for_account("local-account")
+            .unwrap()
+            .unwrap();
+        let result = crate::usage::read::usage_snapshot_result_from_record(snapshot);
+        let rpc = serde_json::to_value(result).unwrap();
+        assert_eq!(rpc["spendControl"]["reached"], true);
+        assert_eq!(rpc["spendControl"]["individualLimit"]["used"], "1.000001");
+        assert_eq!(
+            rpc["spendControl"]["individualLimit"]["remainingPercent"],
+            90
+        );
+        let cleared = store_at(&storage, reserve_payload(now), now + 1, 2);
+        assert!(
+            crate::usage::read::usage_snapshot_result_from_record(cleared)
+                .spend_control
+                .is_none()
+        );
+    }
+
+    #[test]
     fn ambiguous_null_recovers_only_once_from_immediately_previous_authoritative_snapshot() {
         let storage = open_storage();
         let now = 2_000_000_000;

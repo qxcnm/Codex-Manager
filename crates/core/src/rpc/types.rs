@@ -276,6 +276,7 @@ pub struct UsageSnapshotResult {
     pub secondary_used_percent: Option<f64>,
     pub secondary_window_minutes: Option<i64>,
     pub secondary_resets_at: Option<i64>,
+    pub spend_control: Option<crate::usage::SpendControl>,
     pub credits_json: Option<String>,
     pub captured_at: Option<i64>,
 }

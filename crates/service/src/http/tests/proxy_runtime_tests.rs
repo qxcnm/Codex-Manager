@@ -28,6 +28,8 @@ use tokio_tungstenite::tungstenite::handshake::server::{Callback, Request, Respo
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 
+#[path = "codex_alignment_tests.rs"]
+mod codex_alignment_tests;
 #[path = "responses_websocket_http_bridge_tests.rs"]
 mod responses_websocket_http_bridge_tests;
 #[path = "responses_websocket_interrupt_tests.rs"]

@@ -1172,6 +1172,14 @@ async fn send_upstream_request_with_compression_override(
     } else {
         body.clone()
     };
+    let reviewer = incoming_headers.guardian_reviewer();
+    let body_for_transport = if reviewer {
+        crate::gateway::codex_routing::reviewer_body(target_url, &body_for_transport)
+            .map(Bytes::from)
+            .unwrap_or(body_for_transport)
+    } else {
+        body_for_transport
+    };
     let prompt_cache_key = extract_prompt_cache_key(body_for_transport.as_ref());
     let request_affinity = super::super::super::session_affinity::derive_outgoing_session_affinity(
         incoming_headers.session_id(),
@@ -1329,6 +1337,11 @@ async fn send_upstream_request_with_compression_override(
         // 中文注释：本地 loopback mock/代理更容易复用到脏 keep-alive 连接；
         // 对 localhost/127.0.0.1 强制 close，避免请求落到已失效连接。
         force_connection_close(&mut upstream_headers);
+    }
+    if let Some((name, value)) =
+        crate::gateway::codex_routing::routing_header(target_url, &body_for_transport, reviewer)
+    {
+        upstream_headers.push((name.into(), value));
     }
     let upstream_headers_uncompressed = upstream_headers.clone();
     let request_compression = compression_override.unwrap_or_else(|| {
@@ -1738,11 +1751,15 @@ async fn send_websocket_upstream_request_with_capture(
         return Err(WEBSOCKET_UPSTREAM_COOLDOWN_ERROR.to_string());
     };
     let request_headers = request_headers.to_vec();
+    let account_id = account_id.to_owned();
     let proxy_url =
-        super::super::super::current_websocket_proxy_url_for_account(account_id, ws_url.as_str())?;
+        super::super::super::current_websocket_proxy_url_for_account(&account_id, ws_url.as_str())?;
     let handshake_timeout = websocket_handshake_timeout(request_deadline);
 
     let (meta_tx, meta_rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
+    // Handshake success can race the caller's timeout. Do not send until the
+    // caller has committed to WS and can no longer fall through to HTTP.
+    let (commit_tx, commit_rx) = tokio::sync::oneshot::channel::<()>();
     let (body_tx, body_rx) = tokio::sync::mpsc::channel::<super::super::GatewayByteStreamItem>(128);
     let (cancel_tx, mut cancel_rx) = tokio::sync::oneshot::channel::<()>();
 
@@ -1751,7 +1768,7 @@ async fn send_websocket_upstream_request_with_capture(
             use futures_util::SinkExt;
             use tokio_tungstenite::tungstenite::Message;
 
-            let req = match build_websocket_upstream_request(ws_url.as_str(), &request_headers) {
+            let mut req = match build_websocket_upstream_request(ws_url.as_str(), &request_headers) {
                 Ok(request) => request,
                 Err(err) => {
                     let _ = meta_tx.send(Err(err));
@@ -1759,6 +1776,15 @@ async fn send_websocket_upstream_request_with_capture(
                 }
             };
 
+            let scope = capture.as_ref().and_then(|(_, key_id)| {
+                crate::gateway::codex_routing::Scope::prepare(
+                    &ws_url,
+                    key_id,
+                    &account_id,
+                    req.headers_mut(),
+                    body_text.as_deref()?.as_bytes(),
+                )
+            });
             let connect_result = tokio::select! {
             _ = &mut cancel_rx => return,
             result = tokio::time::timeout(
@@ -1777,8 +1803,17 @@ async fn send_websocket_upstream_request_with_capture(
                 Ok(Err(e)) => {
                     let _ = meta_tx.send(Err(format!("WebSocket connect failed: {e}")));
                 }
-                Ok(Ok((mut ws_stream, _))) => {
-                    if meta_tx.send(Ok(())).is_err() {
+                Ok(Ok((mut ws_stream, handshake))) => {
+                    // Only pre-send errors can fall through to the HTTP transport.
+                    let limit = crate::http::responses_websocket::upstream_message_limit(&handshake);
+                    if body_text.as_ref().is_some_and(|text| limit.is_some_and(|n| text.len() > n)) {
+                        recovery_lease.mark_completed();
+                        let _ = meta_tx.send(Err("WebSocket message too large before send".into()));
+                        return;
+                    }
+                    let routing_pin = scope.and_then(|scope| scope.capture(handshake.headers()));
+                    let mut received_text = false;
+                    if meta_tx.send(Ok(())).is_err() || commit_rx.await.is_err() {
                         return;
                     }
                     let mut heartbeat = tokio::time::interval_at(
@@ -1881,6 +1916,10 @@ async fn send_websocket_upstream_request_with_capture(
                                 return;
                             }
                             Some(Ok(Message::Text(text))) => {
+                                if let Some(pin) = &routing_pin {
+                                    pin.observe(&text);
+                                }
+                                received_text = true;
                                 let sse = websocket_upstream_sse_event(text.as_ref());
                                 if body_tx
                                     .send(super::super::GatewayByteStreamItem::Chunk(Bytes::from(
@@ -1900,6 +1939,18 @@ async fn send_websocket_upstream_request_with_capture(
                             }
                             Some(Ok(Message::Ping(payload))) => {
                                 let _ = ws_stream.send(Message::Pong(payload)).await;
+                            }
+                            Some(Ok(Message::Close(Some(frame)))) if u16::from(frame.code) == 1009 => {
+                                // A submitted request may already have run. Surface a terminal
+                                // event through the stream, never turn it into a connect failure.
+                                let event = if received_text {
+                                    r#"{"type":"error","status":502,"error":{"code":"upstream_closed","message":"WebSocket closed with 1009 after response began"}}"#
+                                } else {
+                                    r#"{"type":"error","status":413,"error":{"code":"websocket_message_too_large","message":"upstream WebSocket message too large"}}"#
+                                };
+                                let _ = body_tx.send(super::super::GatewayByteStreamItem::Chunk(Bytes::from(websocket_upstream_sse_event(event)))).await;
+                                let _ = body_tx.send(super::super::GatewayByteStreamItem::Eof).await;
+                                return;
                             }
                             Some(Ok(Message::Close(_))) => {
                                 let _ = body_tx.send(super::super::GatewayByteStreamItem::Eof).await;
@@ -1930,6 +1981,9 @@ async fn send_websocket_upstream_request_with_capture(
     .await;
     match metadata {
         Ok(Ok(Ok(Ok(())))) => {
+            commit_tx
+                .send(())
+                .map_err(|_| "WebSocket worker stopped before send".to_string())?;
             let mut headers = reqwest::header::HeaderMap::new();
             headers.insert(
                 reqwest::header::CONTENT_TYPE,

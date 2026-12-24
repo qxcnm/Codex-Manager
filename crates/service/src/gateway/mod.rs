@@ -159,6 +159,8 @@ pub(crate) mod conversation_binding;
 mod cooldown;
 mod error_response;
 pub(crate) use error_response::{record_rejected_request, terminal_text_response};
+#[path = "request/codex_routing.rs"]
+pub(crate) mod codex_routing;
 #[path = "routing/failover.rs"]
 mod failover;
 #[path = "observability/http_bridge/mod.rs"]
@@ -171,6 +173,8 @@ mod local_count_tokens;
 mod local_models;
 #[path = "request/local_response.rs"]
 mod local_response;
+#[path = "request/local_usage.rs"]
+mod local_usage;
 mod local_validation;
 pub(crate) use local_validation::is_native_codex_client_request;
 #[path = "observability/metrics.rs"]

@@ -23,6 +23,7 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message as UpstreamMessage;
 use tokio_tungstenite::{client_async_tls_with_config, connect_async_tls_with_config};
 
+use crate::gateway::codex_routing;
 use crate::http::codex_source::{
     response_create_client_metadata, ResponseCreateWsRequest, ResponseToolChoice,
     ResponsesWsRequest, RESPONSES_ENDPOINT, X_CODEX_PARENT_THREAD_ID_HEADER,
@@ -133,7 +134,32 @@ struct PendingWsRequestState {
 type UpstreamWebsocketStream =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
 
+const WS_TOO_LARGE: &str = "upstream WebSocket message too large";
+
+pub(crate) fn upstream_message_limit(response: &WsClientResponse) -> Option<usize> {
+    response
+        .headers()
+        .get("x-codex-websocket-max-message-bytes")?
+        .to_str()
+        .ok()?
+        .parse()
+        .ok()
+}
+
+fn check_upstream_message(limit: Option<usize>, text: &str) -> Result<(), WsSessionError> {
+    if limit.is_some_and(|bytes| text.len() > bytes) {
+        return Err(ws_too_large());
+    }
+    Ok(())
+}
+
+fn ws_too_large() -> WsSessionError {
+    WsSessionError::new(413, "websocket_message_too_large", WS_TOO_LARGE)
+}
+
 struct ConnectedUpstreamWebsocket {
+    routing_pin: Option<std::sync::Arc<codex_routing::Pin>>,
+    max_message_bytes: Option<usize>,
     stream: UpstreamWebsocketStream,
     account_id: String,
     account: codexmanager_core::storage::Account,
@@ -841,6 +867,13 @@ async fn run_responses_websocket_session(mut socket: WebSocket, context: WsReque
                                 if let Some(pending) = pending_request.as_mut() {
                                     pending.interrupt_requested = true;
                                 }
+                                if let Err(err) = check_upstream_message(upstream.max_message_bytes, &text) {
+                                    if let Some(pending) = pending_request.take() {
+                                        finalize_ws_request_log(&context, &pending.log, Some(&upstream.account_id), Some(&upstream.upstream_url), err.status, Default::default(), Some(err.message.clone()));
+                                    }
+                                    send_ws_error_and_close(&mut socket, err, context.prefer_raw_errors).await;
+                                    break;
+                                }
                                 if let Err(err) = upstream.stream.send(
                                     UpstreamMessage::Text(text.to_string().into())
                                 ).await {
@@ -892,7 +925,7 @@ async fn run_responses_websocket_session(mut socket: WebSocket, context: WsReque
                                     let _ = upstream.stream.close(None).await;
                                     break;
                                 }
-                                let prepared = match apply_model_fast_policy(prepared).await {
+                                let prepared = match apply_ws_turn_policy(prepared, &context).await {
                                     Ok(prepared) => prepared,
                                     Err(err) => {
                                         record_rejected_ws_request(&context, &err, Some(text.as_str()));
@@ -1228,6 +1261,9 @@ async fn run_responses_websocket_session(mut socket: WebSocket, context: WsReque
                 };
                 match upstream_result {
                     Ok(UpstreamMessage::Text(text)) => {
+                        if let Some(pin) = &upstream.routing_pin {
+                            pin.observe(&text);
+                        }
                         let Some(text) = crate::gateway::responses_event_compat::responses_event_text_for_client(
                             text.as_str(), crate::gateway::is_native_codex_client_request(&context.incoming_headers),
                         ) else { continue; };
@@ -1477,6 +1513,19 @@ async fn run_responses_websocket_session(mut socket: WebSocket, context: WsReque
                     }
                     Ok(UpstreamMessage::Pong(payload)) => {
                         let _ = socket.send(Message::Pong(payload)).await;
+                    }
+                    // A 1009 is not a stale socket. Never replay a submitted turn.
+                    Ok(UpstreamMessage::Close(Some(frame))) if u16::from(frame.code) == 1009 && pending_request.is_some() => {
+                        let mut pending = pending_request.take().expect("checked pending turn");
+                        let err = if pending.forwarded_upstream_event || !pending.buffered_upstream_preamble.is_empty() {
+                            let _ = flush_ws_upstream_preamble(&mut socket, &mut pending).await;
+                            WsSessionError::bad_gateway("upstream WebSocket closed with 1009 after response began")
+                        } else {
+                            ws_too_large()
+                        };
+                        finalize_ws_request_log(&context, &pending.log, Some(&upstream.account_id), Some(&upstream.upstream_url), err.status, Default::default(), Some(err.message.clone()));
+                        send_ws_error_and_close(&mut socket, err, context.prefer_raw_errors).await;
+                        break;
                     }
                     Ok(UpstreamMessage::Close(_)) => {
                         if pending_request.is_some() {
@@ -1833,12 +1882,18 @@ async fn rewrite_client_frame_with_model_fast_policy(
     context: &WsRequestContext,
 ) -> Result<PreparedClientFrame, WsSessionError> {
     let prepared = rewrite_response_create(text, payload, context)?;
-    apply_model_fast_policy(prepared).await
+    apply_ws_turn_policy(prepared, context).await
 }
 
-async fn apply_model_fast_policy(
+async fn apply_ws_turn_policy(
     prepared: PreparedClientFrame,
+    context: &WsRequestContext,
 ) -> Result<PreparedClientFrame, WsSessionError> {
+    let reviewer_target = context
+        .incoming_headers
+        .guardian_reviewer()
+        .then(|| build_upstream_websocket_url(&context.effective_upstream_base))
+        .transpose()?;
     tokio::task::spawn_blocking(move || {
         let storage = open_storage().ok_or_else(|| {
             WsSessionError::new(
@@ -1847,7 +1902,7 @@ async fn apply_model_fast_policy(
                 crate::gateway::bilingual_error("存储不可用", "storage unavailable"),
             )
         })?;
-        apply_model_fast_policy_with_storage(prepared, &storage)
+        apply_ws_turn_policy_with_storage(prepared, &storage, reviewer_target.as_deref())
     })
     .await
     .map_err(|err| {
@@ -1860,6 +1915,24 @@ async fn apply_model_fast_policy(
             ),
         )
     })?
+}
+
+// Apply the role last on every turn, including reused sockets. A model policy
+// may have just forced a tier even when the client did not request one.
+fn apply_ws_turn_policy_with_storage(
+    prepared: PreparedClientFrame,
+    storage: &codexmanager_core::storage::Storage,
+    reviewer_target: Option<&str>,
+) -> Result<PreparedClientFrame, WsSessionError> {
+    let mut prepared = apply_model_fast_policy_with_storage(prepared, storage)?;
+    if let Some(body) = reviewer_target
+        .and_then(|target| codex_routing::reviewer_body(target, prepared.text.as_bytes()))
+    {
+        prepared.text = String::from_utf8(body).expect("serialized JSON is UTF-8");
+        prepared.effective_service_tier = None;
+        prepared.service_tier_source = None;
+    }
+    Ok(prepared)
 }
 
 fn apply_model_fast_policy_with_storage(
@@ -2497,6 +2570,7 @@ async fn connect_upstream_websocket_excluding_accounts(
     for (account, token) in candidates {
         match connect_account_upstream_websocket(
             context,
+            prepared,
             &account,
             token,
             ws_url.as_str(),
@@ -2504,8 +2578,10 @@ async fn connect_upstream_websocket_excluding_accounts(
         )
         .await
         {
-            Ok(stream) => {
+            Ok((stream, handshake, scope)) => {
                 return Ok(ConnectedUpstreamWebsocket {
+                    max_message_bytes: upstream_message_limit(&handshake),
+                    routing_pin: scope.and_then(|scope| scope.capture(handshake.headers())),
                     stream,
                     account_id: account.id.clone(),
                     account,
@@ -2777,11 +2853,19 @@ async fn wait_for_client_request_and_reconnect_upstream(
 
 async fn connect_account_upstream_websocket(
     context: &WsRequestContext,
+    prepared: &PreparedClientFrame,
     account: &codexmanager_core::storage::Account,
     token: codexmanager_core::storage::Token,
     ws_url: &str,
     strip_session_affinity: bool,
-) -> Result<UpstreamWebsocketStream, String> {
+) -> Result<
+    (
+        UpstreamWebsocketStream,
+        WsClientResponse,
+        Option<codex_routing::Scope>,
+    ),
+    String,
+> {
     // A switch changed after this socket was upgraded. A fresh downstream
     // connection will choose the shared HTTP bridge; never send BPS accounts
     // through their old Codex credentials in the meantime.
@@ -2793,21 +2877,40 @@ async fn connect_account_upstream_websocket(
     }
     let (authorization, token) =
         resolve_upstream_authorization_for_websocket(account.clone(), token).await?;
-    let request = build_upstream_websocket_request(
-        ws_url,
-        account,
-        &authorization,
-        context,
-        strip_session_affinity,
-    )
-    .map_err(|err| err.message)?;
+    let build = |auth: &WsUpstreamAuthorization| {
+        let mut request = build_upstream_websocket_request(
+            ws_url,
+            account,
+            auth,
+            context,
+            strip_session_affinity,
+        )
+        .map_err(|err| err.message)?;
+        let body = prepared.text.as_bytes();
+        if let Some((name, value)) = codex_routing::routing_header(
+            ws_url,
+            body,
+            context.incoming_headers.guardian_reviewer(),
+        ) {
+            insert_header(request.headers_mut(), name, &value).map_err(|err| err.message)?;
+        }
+        let scope = codex_routing::Scope::prepare(
+            ws_url,
+            &context.api_key.id,
+            &account.id,
+            request.headers_mut(),
+            body,
+        );
+        Ok::<_, String>((request, scope))
+    };
+    let (request, scope) = build(&authorization)?;
     let proxy_url =
         crate::gateway::current_websocket_proxy_url_for_account(account.id.as_str(), ws_url)?;
     let first_error =
         match connect_upstream_websocket_request_detailed(request, ws_url, proxy_url.as_deref())
             .await
         {
-            Ok((stream, _)) => return Ok(stream),
+            Ok((stream, handshake)) => return Ok((stream, handshake, scope)),
             Err(err) => err,
         };
     if first_error.is_websocket_connection_limit_reached() {
@@ -2815,21 +2918,14 @@ async fn connect_account_upstream_websocket(
             "event=responses_ws_connection_limit_handshake_retry account_id={}",
             account.id,
         );
-        let retry_request = build_upstream_websocket_request(
-            ws_url,
-            account,
-            &authorization,
-            context,
-            strip_session_affinity,
-        )
-        .map_err(|err| err.message)?;
+        let (retry_request, scope) = build(&authorization)?;
         return connect_upstream_websocket_request_detailed(
             retry_request,
             ws_url,
             proxy_url.as_deref(),
         )
         .await
-        .map(|(stream, _)| stream)
+        .map(|(stream, handshake)| (stream, handshake, scope))
         .map_err(|err| format!("{err} (after websocket connection limit recovery)"));
     }
     if !first_error.is_unauthorized() {
@@ -2879,17 +2975,10 @@ async fn connect_account_upstream_websocket(
         }
     };
 
-    let retry_request = build_upstream_websocket_request(
-        ws_url,
-        account,
-        &retry_authorization,
-        context,
-        strip_session_affinity,
-    )
-    .map_err(|err| err.message)?;
+    let (retry_request, scope) = build(&retry_authorization)?;
     connect_upstream_websocket_request_detailed(retry_request, ws_url, proxy_url.as_deref())
         .await
-        .map(|(stream, _)| stream)
+        .map(|(stream, handshake)| (stream, handshake, scope))
         .map_err(|err| format!("{err} (after websocket authorization recovery)"))
 }
 
@@ -3632,6 +3721,7 @@ fn capture_native_ws_upstream_attempt(
             "BPS forwarding was enabled; reconnect the client WebSocket to apply the new route",
         ));
     }
+    check_upstream_message(upstream.max_message_bytes, text)?;
     let frame = tokio_tungstenite::tungstenite::Utf8Bytes::from(text.to_string());
     let sent_body = bytes::Bytes::from(frame.clone());
     crate::gateway::capture_outbound_payload(
@@ -4304,6 +4394,7 @@ async fn try_rotate_ws_upstream_after_terminal(
         }
         match connect_account_upstream_websocket(
             context,
+            prepared,
             &account,
             token,
             upstream.upstream_url.as_str(),
@@ -4311,8 +4402,10 @@ async fn try_rotate_ws_upstream_after_terminal(
         )
         .await
         {
-            Ok(stream) => {
+            Ok((stream, handshake, scope)) => {
                 let replacement = ConnectedUpstreamWebsocket {
+                    max_message_bytes: upstream_message_limit(&handshake),
+                    routing_pin: scope.and_then(|scope| scope.capture(handshake.headers())),
                     stream,
                     account_id: account.id.clone(),
                     account,

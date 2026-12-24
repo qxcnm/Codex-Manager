@@ -597,6 +597,20 @@ fn remote_database_drives_real_gateway_and_durable_usage() {
         0,
         "remote gateway logs must never be written to the local SQLite file"
     );
+    // Reopen after draining to check the current credential's settled month.
+    let usage_server = PersistentServer::start(&client);
+    let usage = client
+        .get(format!("http://{}/v1/usage/me", usage_server.addr))
+        .bearer_auth(&platform_key)
+        .send()
+        .unwrap();
+    assert_eq!(usage.status(), 200);
+    let bill: Value = usage.json().unwrap();
+    assert_eq!(
+        bill["usage_periods"][0]["current_usage_amount"]["amount"],
+        "0.000048"
+    );
+    usage_server.stop();
     disconnect::exercise(
         &client,
         &runtime,

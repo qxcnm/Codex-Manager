@@ -2886,6 +2886,27 @@ fn patch_config_for_direct_aggregate(
     Ok(doc.to_string())
 }
 
+// The provider sends its bearer credential here. The managed endpoint must
+// follow base_url and satisfy Codex's HTTPS or loopback rule.
+fn managed_usage_url(base: &str) -> Option<String> {
+    let url = url::Url::parse(base).ok()?;
+    let loopback = match url.host()? {
+        url::Host::Domain(host) => host == "localhost",
+        url::Host::Ipv4(ip) => ip.is_loopback(),
+        url::Host::Ipv6(ip) => ip.is_loopback(),
+    };
+    if !(url.scheme() == "https" || (url.scheme() == "http" && loopback))
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !url.path().ends_with("/v1")
+    {
+        return None;
+    }
+    Some(format!("{url}/usage/me"))
+}
+
 fn patch_config_for_gateway(
     content: Option<String>,
     base_url: &str,
@@ -2926,6 +2947,10 @@ fn patch_config_for_gateway(
     set_provider_bearer_auth(provider, bearer_token)?;
     provider.insert("base_url", toml_value(base_url));
     provider.insert("wire_api", toml_value("responses"));
+    provider.remove("usage_url");
+    if let Some(usage_url) = managed_usage_url(base_url) {
+        provider.insert("usage_url", toml_value(usage_url));
+    }
     provider.insert("supports_websockets", toml_value(supports_websockets));
     set_provider_http_header(
         provider,

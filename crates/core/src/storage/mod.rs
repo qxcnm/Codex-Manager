@@ -61,7 +61,7 @@ mod usage;
 pub use account_reset_warmups::AccountResetWarmupTarget;
 pub use model_billing_v2::{
     compute_charge_v2, ChargeComputationV2, ChargeSnapshotInputV2, ChargeSnapshotV2,
-    ModelPriceTierV2,
+    ModelPriceTierV2, SETTLED_SPEND_SQL,
 };
 pub use model_catalog_v2::{
     validate_managed_model_price_v2, validate_managed_model_v2, ManagedModelBatchStateV2Update,

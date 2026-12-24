@@ -1,0 +1,22 @@
+name: Codex stable compatibility review
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compare reviewed files and stable version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/check-codex-upstream.py

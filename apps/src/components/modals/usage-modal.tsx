@@ -171,6 +171,16 @@ export default function UsageModal({
   const secondaryWindowOnly = isSecondaryWindowOnlyUsage(account.usage);
   const usageBuckets = getUsageDisplayBuckets(account.usage);
   const extraUsageRows = getExtraUsageDisplayRows(account.usage);
+  const spend = account.usage?.spendControl;
+  const limit = spend?.individualLimit;
+  const limitDetails = [
+    limit?.remainingPercent != null
+      ? t("剩余 {percent}%", { percent: limit.remainingPercent })
+      : null,
+    limit?.resetsAt != null
+      ? [t("重置时间"), formatTsFromSeconds(limit.resetsAt, t("未知"))].join(" ")
+      : null,
+  ].filter(Boolean).join(" · ");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -296,6 +306,31 @@ export default function UsageModal({
                   emptyResetText={t("未知")}
                 />
               ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>{t("支出上限")}</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-muted-foreground">{t("工作区支出状态")}</p>
+                <p className={spend?.reached ? "font-medium text-destructive" : "font-medium"}>
+                  {spend?.reached == null ? t("未知") : spend.reached ? t("已达上限") : t("未达上限")}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">{t("个人已用 / 上限")}</p>
+                <p className="break-words font-medium tabular-nums">
+                  {limit
+                    ? [limit.used, "/", limit.limit, limit.unit === "usd" ? "USD" : t("点数")].join(" ")
+                    : spend?.noIndividualLimit ? t("无个人上限") : t("未知")}
+                </p>
+                {limitDetails && (
+                  <p className="text-xs text-muted-foreground">{limitDetails}</p>
+                )}
               </div>
             </CardContent>
           </Card>

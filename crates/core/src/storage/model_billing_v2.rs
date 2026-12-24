@@ -199,7 +199,41 @@ const SNAPSHOT_SELECT: &str = "SELECT request_log_id,model_id,model_slug,tier_mi
     base_cost_microusd,charged_cost_microusd,currency,created_at
   FROM request_charge_snapshots";
 
+/// Only report settled USD charges for this credential under its current owner.
+/// A missing or estimated snapshot invalidates the whole period, so that the
+/// verifiable subset cannot be mistaken for a complete statement.
+pub const SETTLED_SPEND_SQL: &str = "
+SELECT CASE WHEN COUNT(*) > 0 AND COUNT(*) = COUNT(CASE
+              WHEN c.usage_source = 'actual' AND c.currency = 'USD'
+               AND c.charged_cost_microusd >= 0
+               AND l.amount_credit_micros = -c.charged_cost_microusd THEN 1 END)
+            THEN CAST(SUM(c.charged_cost_microusd) AS BIGINT) END AS total
+FROM api_keys k
+JOIN api_key_owners o ON o.key_id = k.id
+JOIN app_wallets w ON w.owner_kind = o.owner_kind AND w.status = 'active'
+ AND ((o.owner_kind = 'project' AND w.owner_id = o.project_id AND EXISTS
+       (SELECT 1 FROM app_projects p WHERE p.id = o.project_id AND p.status = 'active'))
+   OR (o.owner_kind = 'user' AND w.owner_id = o.owner_user_id AND EXISTS
+       (SELECT 1 FROM app_users u WHERE u.id = o.owner_user_id AND u.role = 'member' AND u.status = 'active')))
+JOIN app_wallet_ledger_entries l ON l.wallet_id = w.id AND l.api_key_id = k.id
+LEFT JOIN request_charge_snapshots c ON c.request_log_id = l.request_log_id
+WHERE k.id = ?1 AND k.key_hash = ?2 AND k.status = 'active'
+ AND l.entry_kind = 'request_charge' AND l.created_at >= ?3 AND l.created_at < ?4";
+
 impl Storage {
+    pub fn settled_spend_microusd(
+        &self,
+        key: &str,
+        hash: &str,
+        start: i64,
+        end: i64,
+    ) -> Result<Option<i64>> {
+        self.conn
+            .query_row(SETTLED_SPEND_SQL, params![key, hash, start, end], |row| {
+                row.get(0)
+            })
+    }
+
     pub(super) fn apply_model_billing_v2_hardening_migration(&self) -> Result<()> {
         if self.has_migration(HARDENING_MIGRATION_VERSION)? {
             return Ok(());

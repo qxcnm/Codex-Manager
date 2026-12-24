@@ -287,8 +287,25 @@ export function normalizeUsageSnapshot(payload: unknown): AccountUsage | null {
   const accountId = asString(source.accountId ?? source.account_id);
   if (!accountId) return null;
 
+  const control = asObject(source.spendControl ?? source.spend_control);
+  const limit = asObject(control.individualLimit ?? control.individual_limit);
   return {
     accountId,
+    spendControl: {
+      reached: typeof control.reached === "boolean" ? control.reached : null,
+      noIndividualLimit: (control.noIndividualLimit ?? control.no_individual_limit) === true,
+      individualLimit:
+        (limit.unit === "usd" || limit.unit === "credit") &&
+        typeof limit.used === "string" && typeof limit.limit === "string"
+          ? {
+              unit: limit.unit,
+              used: limit.used,
+              limit: limit.limit,
+              remainingPercent: toNullableNumber(limit.remainingPercent ?? limit.remaining_percent),
+              resetsAt: toNullableNumber(limit.resetsAt ?? limit.resets_at),
+            }
+          : null,
+    },
     availabilityStatus: asString(source.availabilityStatus ?? source.availability_status),
     usedPercent: toNullableNumber(source.usedPercent ?? source.used_percent),
     windowMinutes: toNullableNumber(source.windowMinutes ?? source.window_minutes),

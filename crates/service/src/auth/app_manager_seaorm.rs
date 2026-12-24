@@ -389,7 +389,7 @@ pub(super) async fn set_owner(
         .map_err(failure)?;
     Ok(api_key_owner_result(owner))
 }
-async fn distributed(storage: &SeaOrmStorage) -> Result<bool, String> {
+pub(super) async fn distributed(storage: &SeaOrmStorage) -> Result<bool, String> {
     Ok(
         SettingsRepository::get(storage.connection(), APP_SETTING_DISTRIBUTION_ENABLED_KEY)
             .await

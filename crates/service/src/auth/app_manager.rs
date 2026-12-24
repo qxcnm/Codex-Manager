@@ -933,6 +933,39 @@ pub fn set_api_key_owner(
     Ok(api_key_owner_result(owner))
 }
 
+pub(crate) fn settled_spend_microusd(
+    storage: &Storage,
+    key: &str,
+    hash: &str,
+    start: i64,
+    end: i64,
+) -> Result<Option<i64>, String> {
+    if seaorm::enabled() {
+        let key = key.to_owned();
+        let hash = hash.to_owned();
+        return seaorm::run(move |storage| async move {
+            if !seaorm::distributed(&storage).await? {
+                return Ok(None);
+            }
+            codexmanager_storage_seaorm::BillingRepository::settled_spend_microusd(
+                storage.connection(),
+                &key,
+                &hash,
+                start,
+                end,
+            )
+            .await
+            .map_err(|err| err.to_string())
+        });
+    }
+    if !distribution_enabled_for_storage(storage) {
+        return Ok(None);
+    }
+    storage
+        .settled_spend_microusd(key, hash, start, end)
+        .map_err(|err| err.to_string())
+}
+
 pub fn wallet_precheck_for_api_key(storage: &Storage, key_id: &str) -> Result<(), String> {
     wallet_precheck_for_api_key_rate(storage, key_id, None)
 }

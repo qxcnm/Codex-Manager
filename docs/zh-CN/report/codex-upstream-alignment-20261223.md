@@ -1,6 +1,6 @@
 # Codex 0.180.0 与 CodexManager 的兼容性差异（2026-12-23）
 
-**第一批四项修复已在本地实现。** 下文保留修复前的复现结果，便于核对升级前后的行为。第二批为后续建议。
+**两批兼容性修复已实现。** 2026-12-24 再次核对 GitHub 稳定版、提交与 npm latest，均对应 0.180.0。下文保留第一批修复前的复现结果。
 
 ## 比较范围
 
@@ -62,19 +62,39 @@
 
 修复后，HTTP、SSE 和 WS 共享结构化错误码分类。明确的策略拒绝和预算封顶直接返回原始原因，避免自动换号、误记账号失效或当成短暂网络故障。普通限流沿用既有重试策略。
 
-## 第二批补丁与功能
+## 第二批实现（2026-12-24）
 
-| 优先项 | 依据与影响 | 建议验收 |
-| --- | --- | --- |
-| WS 按连接识别大消息上限 | 官方从[握手响应](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-api/src/endpoint/responses_websocket.rs#L912-L937)读 `x-codex-websocket-max-message-bytes`，[发送前检查序列化字节数](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-api/src/endpoint/responses_websocket.rs#L370-L378)。本地[原生 WS](../../../crates/service/src/http/responses_websocket.rs#L2808-L2833)及[转接通道](../../../crates/service/src/gateway/upstream/attempt_flow/transport.rs#L1780-L1793)丢弃了成功握手的响应。固定 256 MiB 接收上限无法代表远端发送限制。 | 模拟缺失或非法头、刚好等于上限、中文多字节、超限、重连后上限变化、首帧前关闭码 1009。只有确认可以安全重放时才回退。 |
-| 账号用量显示支出上限 | [官方快照](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/backend-client/src/client.rs#L802-L831)区分 `spend_control.reached` 和 `individual_limit`，新版[区分 credit 与 usd](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/backend-client/src/client.rs#L908-L928)。[本地解析](../../../crates/core/src/usage/mod.rs#L692-L729)对缺失、false、true 及带个人限额的样例产生相同快照。 | 分开显示额度窗口、个人支出和是否封顶。覆盖未知单位、无个人上限、字段缺失及历史数据，不能把未知解释为未封顶。 |
-| 让 Codex 的 `/usage` 展示当前平台用量 | 新版自定义 provider 有 [usage_url](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/model-provider-info/src/lib.rs#L173-L176)，通常指向 `GET /v1/usage/me`。当前 [cm 配置生成](../../../crates/service/src/codex_profile.rs#L2919-L2937)未写入此项。官方要求[单个 UTC 月度周期与美元金额](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-api/src/endpoint/usage.rs#L12-L99)。 | 先明确平台的实际结算口径，按凭据归属隔离用户。验证跨月、无上限、禁用 Key、金额精度。不可将[累计 Token 配额或估算费用](../../../crates/core/src/storage/api_key_quota_limits.rs#L92-L120)直接充当月度美元账单。 |
+### 连接上限与安全重放
 
-## 暂缓或保留现状
+[官方握手](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-api/src/endpoint/responses_websocket.rs#L912-L937)返回的 `x-codex-websocket-max-message-bytes` 只适用于本连接。[原生 WS](../../../crates/service/src/http/responses_websocket.rs) 每次握手重新读取，在记录上行载荷前检查最终文本的 UTF-8 字节数，包括首帧、续接、重建历史、重试和中断。等于上限可发送，零有效，缺失或解析失败时不额外限制。接收上限独立生效。
 
-- 普通 HTTP 的 [thread-id 与 x-client-request-id](../../../crates/service/src/gateway/upstream/headers/codex_headers.rs#L162-L169)共用一个值，[官方标准 HTTP](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-api/src/endpoint/responses.rs#L104-L109)也如此。第三方客户端传不同值时另做兼容验证。可选 [x-codex-routing-hint](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/client.rs#L1716-L1732)依赖最终模型、服务等级和请求角色。它并非通用必填头。
+[HTTP 转 WS](../../../crates/service/src/gateway/upstream/attempt_flow/transport.rs) 用未压缩的最终帧检查。发送前确认超限可以回到原 HTTP 请求。原生 WS 超限返回 413。已提交后收到 1009 时不再重放，首个文本事件前报 `websocket_message_too_large`，已有事件后报流中断。转接流已经发出 HTTP 响应头时通过 SSE 错误事件报告。
+
+### 账号支出与平台账单
+
+- [官方快照](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/backend-client/src/client.rs#L908-L928)中的 `spend_control.reached` 与 `individual_limit` 独立。通过已有 `credits_json` 保存规范化快照，RPC 输出 `spendControl`。窗口与额度仍按原逻辑计算。金额保留原字符串，缺省单位兼容 credit，usd 单列，未知单位或缺失状态不推断。显式 null 的个人限额单独显示。
+- 重新应用自定义 `cm` 配置时，从同一 `base_url` 生成 `usage_url`，仅 HTTPS 和回环 HTTP。拒绝含用户信息、查询或片段的地址。其他 provider 保持原配置。已有配置不会被后台批量改写。
+- [官方契约](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-api/src/endpoint/usage.rs#L12-L99)只接受单个 UTC 月度周期。[本地端点](../../../crates/service/src/gateway/request/local_usage.rs)复用平台密钥认证，限定当前有效 Key 与当前有效用户或项目钱包，不接受查询参数指定归属。按 UTC 月初含、下月月初不含筛选流水。只计 `request_charge`，与不可变快照逐笔核对 USD、actual、实扣与负流水一致。按整数微美元累加，输出六位小数字符串。没有独立的月度美元上限时，`effective_usage_limit` 为 null，`reached` 为 false。余额、Token 上限、充值、基础定价和估算费用均不充当月度上限或实扣。
+- 分销关闭、无有效钱包、无流水或账期内有估算、缺快照、核对失败时返回 404 `usage_unavailable`。读取异常返回 503。官方 [provider](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/model-provider/src/usage_endpoint.rs) 将 404 映射为无数据。[app-server](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server/src/request_processors/account_processor/usage.rs) 对普通自定义 provider 显示 HTTP 404，仅对已注册的内建网关使用 `usageUnavailable`。
+
+### 路由与客户端版本
+
+- [路由提示与连接亲和](../../../crates/service/src/gateway/request/codex_routing.rs)只面向官方允许的安全 ChatGPT 域及 `/backend-api/codex/responses`。使用最终模型和模型策略保留的服务等级生成 `x-codex-routing-hint`。按照[官方条件](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/client.rs#L1716-L1732)，Guardian reviewer 省略提示和服务等级。
+- 仅信任[握手中的路由 Cookie](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/http-client/src/chatgpt_routing_affinity.rs) `__oailb` 和 `__cflb`。每条连接独立保存，遵循原有路径、域和有效期。只在 reviewer 新建连接且 `client_metadata.parent_response_id` 唯一匹配存活父连接、平台 Key、账号、上游凭据、租户及目标一致时应用。普通请求不携带该状态。关闭父连接即释放，服务不接收客户端任意 Cookie。
+- 静态 UA 回退值为 `0.180.0`。既有 npm 同步默认六小时执行一次。持久化上次自动同步的版本，用户自定义值优先。旧库中来源不明的非默认版本按自定义处理。
+- [每周一 03:17 UTC 的只读检查](../../../.github/workflows/codex-upstream.yml)也可手动运行。在已配置 GitHub CLI、Python 3 和 curl 的环境中执行 `python scripts/ci/check-codex-upstream.py`。脚本核对 Release、固定提交、npm 和监控文件的 Git blob，版本或内容变化时生成 Actions 警告、摘要及比较链接。没有合入、写仓库、发版或部署权限。人工完成协议和回归验证后再更新脚本中的标签、SHA 与本文。
+
+### 第二批验证记录
+
+- [原生 WS 与账单链路](../../../crates/service/src/http/tests/codex_alignment_tests.rs)覆盖握手限制变更、1009 后不重放、UTC 月度筛选、禁用 Key、换绑钱包、混入估算后的不可用响应。另用[转接测试](../../../crates/service/src/gateway/upstream/attempt_flow/transport_tests.rs)检查中文序列化后的精确边界和发送前回退，用路由模块测试检查角色、凭据范围、来源、过期与连接隔离。
+- 在隔离 SQLite 上运行 [remote_gateway](../../../crates/service/tests/remote_gateway.rs)，通过常驻服务访问本地模拟上游。Responses 和 Chat Completions 各执行 JSON、SSE 两次请求，每笔基础价 8 微美元，倍率 1.5，实扣 12 微美元。重启服务后得到 `0.000048` 美元。
+- 使用 npm 官方 Windows 0.180.0 二进制、临时 `CODEX_HOME`、测试凭据和隔离的本地服务。通过 app-server 的 `account/rateLimits/read` 读取另一份 48 微美元的合成账单，结果为 `usd`、`0.000048` 和 `unlimited`。没有访问真实账户账单或在线推理。未连接外部 MySQL、PostgreSQL，未向真实 ChatGPT 边缘节点发送 Cookie。
+- 前端生产和桌面静态构建、374 项运行时测试、5 项账号操作及导航 Playwright 测试通过。Web 包 48 项测试通过。稳定版检查对照 12 个文件，另以合成变动验证改名、删除、标签移动和 npm 版本不同步时的提醒。
+
+## 保留现状
+
+- 标准 HTTP 的 `thread-id` 与 `x-client-request-id` 沿用原映射。可信宿主未提供 `request_country` 时继续省略。
 - [response.metadata](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-api/src/sse/responses.rs#L290-L313)可以包含有实际展示含义的通知。本地[前导事件分类](../../../crates/service/src/http/responses_websocket.rs#L3783-L3807)只将 `codex.response.metadata` 等视为可缓冲事件。不能把所有元数据都丢掉或允许重放。先用真实时序样例验证。
-- 已有[中断处理](../../../crates/service/src/http/responses_websocket_control.rs#L10-L56)、[压缩续接用例](../../../crates/service/tests/gateway_logs/compaction.rs#L279-L345)及 [npm 版本同步](../../../crates/service/src/app_settings/gateway.rs#L470-L496)。[静态 UA 默认值](../../../crates/service/src/gateway/core/runtime_config.rs#L103-L104)仍为 0.164.0，运行值可能已变。两个版本的 OAuth 客户端、模型列表请求和连接路由亲和模块文件内容各自相同，其他登录管理代码有变化。没有依据统一替换认证流程或转发任意 Cookie。
 
 ## 验证边界与后续跟进
 

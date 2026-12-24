@@ -252,6 +252,7 @@ PatewayAI는 공식 고품질 모델 API 중계에 집중하며 Claude와 Codex 
 - 설정: “시스템 기준 계산” 버튼, 계정별 동시 요청 상한, 업스트림 프록시, 요청 전체 시간 제한, 스트림 유휴 시간 제한, SSE 연결 유지 스위치와 주기, 더 보수적인 고동시성 성능 저하 정책을 제공합니다. SSE 연결 유지는 기본으로 켜지며 `CODEXMANAGER_SSE_KEEPALIVE_ENABLED=0`(또는 `false`)으로 끌 수 있습니다. 실험적 업스트림 WebSocket은 기본으로 꺼져 있으며 `CODEXMANAGER_USE_WEBSOCKET_UPSTREAM=1`로 켤 수 있습니다.
 - 시스템 내부 인터페이스 목록: 데스크톱/서비스 명령, RPC 메서드, 플러그인 내장 함수.
 - 로컬 서비스: 자동 시작, 포트와 수신 주소 설정.
+- 사용량 상세 화면에 워크스페이스 지출 상태와 개인 한도(크레딧 또는 USD)가 따로 표시됩니다. 관리형 Codex 설정은 HTTPS 또는 로컬 루프백 HTTP에서 `GET /v1/usage/me`를 사용합니다. 현재 키와 연결된 지갑에서 이 키로 실제 결제한 UTC 기준 이번 달 USD 금액을 조회합니다. 청구 내역이 없거나 불완전하면 HTTP 404를 반환합니다. 기본 클라이언트 버전은 `0.180.0`입니다.
 - 로컬 게이트웨이: Codex CLI, Gemini CLI, Claude Code와 타사 도구를 위한 OpenAI 호환 엔드포인트; Gemini → `/v1/responses`, SSE, tools, MCP, skills, 요청/스트림 timeout 지원.
 - Codex 게이트웨이는 텍스트와 이미지가 섞인 지시문과 명시적으로 지정한 `prompt_cache_options.ttl` 값(`30m` 또는 `12h`)을 유지합니다. 전체 기록이 있으면 응답 ID가 만료된 WebSocket 세션을 복구할 수 있습니다. 지출 한도나 워크스페이스 정책으로 요청이 명시적으로 거부되면 재시도를 중단합니다.
 - 이미지 생성: 공식 Codex 동작에 따라 `/v1/responses`에 `image_generation` tool을 기본 주입하며, 명시적 tool 전달과 `/v1/images/generations`, `/v1/images/edits` 호환 엔드포인트를 지원합니다. Images API 호환 메인 모델의 기본값은 `gpt-6-luna`이며, 이미지 tool의 기본 모델은 `gpt-image-2`이고 Image 2.5 두 변형은 명시적으로 선택할 수 있습니다.

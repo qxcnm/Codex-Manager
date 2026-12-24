@@ -196,6 +196,37 @@ use sea_orm::{
 
 pub struct BillingRepository;
 impl BillingRepository {
+    pub async fn settled_spend_microusd(
+        db: &impl ConnectionTrait,
+        key: &str,
+        hash: &str,
+        start: i64,
+        end: i64,
+    ) -> Result<Option<i64>, DbErr> {
+        use codexmanager_core::storage::SETTLED_SPEND_SQL;
+        use sea_orm::{DbBackend, Statement};
+        let backend = db.get_database_backend();
+        let sql = match backend {
+            DbBackend::Postgres => SETTLED_SPEND_SQL.replace('?', "$"),
+            DbBackend::MySql => SETTLED_SPEND_SQL
+                .replace("AS BIGINT", "AS SIGNED")
+                .replace("?1", "?")
+                .replace("?2", "?")
+                .replace("?3", "?")
+                .replace("?4", "?"),
+            DbBackend::Sqlite => SETTLED_SPEND_SQL.to_owned(),
+        };
+        let row = db
+            .query_one(Statement::from_sql_and_values(
+                backend,
+                sql,
+                [key.into(), hash.into(), start.into(), end.into()],
+            ))
+            .await?
+            .ok_or_else(|| DbErr::Custom("missing spend aggregate".into()))?;
+        row.try_get("", "total")
+    }
+
     pub async fn wallet(db: &impl ConnectionTrait, id: &str) -> Result<Option<AppWallet>, DbErr> {
         Ok(wallets::Entity::find_by_id(id)
             .one(db)

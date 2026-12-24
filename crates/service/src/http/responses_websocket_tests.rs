@@ -2852,3 +2852,80 @@ fn websocket_receipt_requires_exact_identity_completed_call_and_complete_history
         assert!(expand(source, &frame(id, output.clone(), &ctx)).is_none());
     }
 }
+
+#[test]
+fn official_responses_websocket_reviewer_omits_forced_tier_on_first_and_follow_up_turns() {
+    let _guard = crate::test_env_guard();
+    let storage = Storage::open_in_memory().unwrap();
+    storage.init().unwrap();
+    let slug = "gpt-5.6-terra";
+    let mut model = storage.get_managed_model_v2(slug).unwrap().unwrap();
+    model.fast_policy = ModelFastPolicyV2::Force;
+    storage
+        .upsert_managed_model_v2(&ManagedModelV2Upsert {
+            previous_slug: Some(slug.into()),
+            model,
+        })
+        .unwrap();
+    let context = WsRequestContext {
+        api_key: sample_api_key(),
+        incoming_headers: sample_incoming_headers(None, None),
+        prompt_cache_key: None,
+        cache_affinity_key: None,
+        route_conversation_id: None,
+        route_conversation_source: None,
+        effective_upstream_base: "https://chatgpt.com/backend-api/codex".into(),
+        prefer_raw_errors: false,
+    };
+    let target = super::build_upstream_websocket_url(&context.effective_upstream_base).unwrap();
+    for previous in [None, Some("resp_first")] {
+        let mut frame = json!({"type":"response.create","model":slug,"input":"check",
+            "client_metadata":{"parent_response_id":"resp_parent"}});
+        if let Some(id) = previous {
+            frame["previous_response_id"] = json!(id);
+            frame["service_tier"] = json!("priority");
+        }
+        let prepared = rewrite_client_frame(&frame.to_string(), &context).unwrap();
+        let apply = |reviewer| {
+            let result =
+                super::apply_ws_turn_policy_with_storage(prepared.clone(), &storage, reviewer)
+                    .unwrap();
+            serde_json::from_str::<Value>(&result.text).unwrap()
+        };
+        assert_eq!(apply(None)["service_tier"], "priority");
+        let review = apply(Some(target.as_str()));
+        assert!(review.get("service_tier").is_none());
+        assert_eq!(
+            review["client_metadata"]["parent_response_id"],
+            "resp_parent"
+        );
+        assert_eq!(review["previous_response_id"].as_str(), previous);
+    }
+}
+
+#[test]
+fn official_responses_websocket_limit_counts_utf8_and_is_connection_scoped() {
+    for (header, expected) in [
+        (None, None),
+        (Some("bogus"), None),
+        (Some("-1"), None),
+        (Some("18446744073709551616"), None),
+        (Some("0"), Some(0)),
+        (Some("6"), Some(6)),
+        (Some("5"), Some(5)),
+    ] {
+        let mut response = super::WsClientResponse::new(None);
+        if let Some(value) = header {
+            response.headers_mut().insert(
+                "x-codex-websocket-max-message-bytes",
+                value.parse().unwrap(),
+            );
+        }
+        let limit = super::upstream_message_limit(&response);
+        assert_eq!(limit, expected);
+        assert_eq!(
+            super::check_upstream_message(limit, "中文").is_ok(),
+            expected.is_none_or(|n| n >= 6)
+        );
+    }
+}

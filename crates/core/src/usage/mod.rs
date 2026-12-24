@@ -438,12 +438,16 @@ pub fn is_luna_reserve_model(model: Option<&str>) -> bool {
     model.eq_ignore_ascii_case(LUNA_RESERVE_MODEL_SLUG)
 }
 
+mod spend;
+pub use spend::{SpendControl, SpendLimit, SpendUnit};
+
 fn serialize_credits_payload(
     credits: Option<&Value>,
     extra_rate_limits: &[Value],
     reset_credits: Option<&Value>,
+    spend: Option<SpendControl>,
 ) -> Option<String> {
-    if extra_rate_limits.is_empty() && reset_credits.is_none_or(Value::is_null) {
+    if spend.is_none() && extra_rate_limits.is_empty() && reset_credits.is_none_or(Value::is_null) {
         return credits.and_then(|value| (!value.is_null()).then(|| value.to_string()));
     }
 
@@ -462,6 +466,9 @@ fn serialize_credits_payload(
     );
     if let Some(reset_credits) = reset_credits.filter(|value| !value.is_null()) {
         payload.insert(RESET_CREDITS_JSON_KEY.to_string(), reset_credits.clone());
+    }
+    if let Some(spend) = spend {
+        payload.insert("spendControl".into(), serde_json::json!(spend));
     }
     Some(Value::Object(payload).to_string())
 }
@@ -715,6 +722,9 @@ pub fn parse_usage_snapshot(value: &Value) -> UsageSnapshot {
         value.get("credits"),
         &extra_rate_limits,
         value.get(RESET_CREDITS_JSON_KEY),
+        value
+            .get("spend_control")
+            .and_then(SpendControl::from_backend),
     );
 
     UsageSnapshot {
