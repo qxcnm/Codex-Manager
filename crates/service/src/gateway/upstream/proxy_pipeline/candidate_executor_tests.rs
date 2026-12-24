@@ -65,9 +65,8 @@ async fn cancelled_header_wait_logs_one_499_without_retrying_or_failing_over() {
     use tokio::io::AsyncReadExt;
 
     let _env_lock = crate::test_env_guard();
-    let _loopback = crate::loopback_proxy_test::LoopbackProxyGuard::enter(&_env_lock);
-    let storage = Storage::open_in_memory().unwrap();
-    storage.init().unwrap();
+    let mut loopback = crate::loopback_proxy_test::LoopbackProxyGuard::enter(&_env_lock);
+    let storage = loopback.open_candidate_storage();
     let first = build_account("cancelled-header-first", now_ts());
     let second = build_account("cancelled-header-second", now_ts());
     let candidates = vec![
@@ -299,8 +298,9 @@ fn run_candidate_sequence_with_error_body(
     error_body: Option<&str>,
 ) -> CandidateSequenceOutcome {
     let error_body = error_body.map(str::to_owned);
-    let storage = Storage::open_in_memory().expect("open storage");
-    storage.init().expect("init storage");
+    let _env_lock = crate::test_env_guard();
+    let mut loopback = crate::loopback_proxy_test::LoopbackProxyGuard::enter(&_env_lock);
+    let storage = loopback.open_candidate_storage();
     let now = now_ts();
     let account = build_account(test_name, now);
     let token = build_token(account.id.as_str(), now);

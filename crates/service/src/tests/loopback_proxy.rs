@@ -126,6 +126,7 @@ impl Drop for EnvironmentRestore {
 
 pub(crate) struct LoopbackProxyGuard<'lock> {
     environment: EnvironmentRestore,
+    candidate_db: Option<std::path::PathBuf>,
     reload: fn(),
     // Borrowing the original lock prevents callers from releasing it before
     // the environment and clients have both been restored.
@@ -137,10 +138,35 @@ impl<'lock> LoopbackProxyGuard<'lock> {
         Self::enter_with_reload(lock, crate::gateway::reload_runtime_config_from_env)
     }
 
+    /// Candidate execution also opens storage on a worker for the BPS lookup.
+    /// Publish a fully migrated SQLite database before either path uses it.
+    pub(crate) fn open_candidate_storage(&mut self) -> codexmanager_core::storage::Storage {
+        let path = std::env::temp_dir().join(format!(
+            "codexmanager-candidate-{}-{}.sqlite",
+            std::process::id(),
+            crate::gateway::next_trace_id()
+        ));
+        std::fs::File::create_new(&path).expect("reserve candidate database");
+        self.candidate_db = Some(path.clone());
+        let storage =
+            codexmanager_core::storage::Storage::open(&path).expect("open candidate database");
+        storage.init().expect("initialize candidate database");
+        self.environment
+            .change("CODEXMANAGER_STORAGE_BACKEND", Some("sqlite"));
+        self.environment.change("CODEXMANAGER_DATABASE_URL", None);
+        // Close worker handles before removing the fixture on Windows.
+        self.environment
+            .change("CODEXMANAGER_STORAGE_MAX_IDLE_CONNECTIONS", Some("0"));
+        self.environment
+            .change("CODEXMANAGER_DB_PATH", Some(&path.to_string_lossy()));
+        storage
+    }
+
     fn enter_with_reload(lock: &'lock MutexGuard<'static, ()>, reload: fn()) -> Self {
         let before = loopback_intercepted();
         let mut guard = Self {
             environment: EnvironmentRestore::default(),
+            candidate_db: None,
             reload,
             _lock: lock,
         };
@@ -170,6 +196,9 @@ impl<'lock> LoopbackProxyGuard<'lock> {
 impl Drop for LoopbackProxyGuard<'_> {
     fn drop(&mut self) {
         self.environment.restore();
+        if let Some(path) = self.candidate_db.take() {
+            let _ = std::fs::remove_file(path);
+        }
         let result = std::panic::catch_unwind(self.reload);
         if let Err(error) = result {
             if std::thread::panicking() {
