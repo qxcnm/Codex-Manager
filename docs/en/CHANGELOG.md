@@ -5,6 +5,23 @@ It follows Keep a Changelog with a lightweight adaptation for this repository.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+### Aggregate API and gateway
+
+- Route tests now let you select an enabled upstream model. The highest-priority route is selected by default. Changing the selection sends no request and leaves forwarding settings intact. Fixed duplicate version prefixes in Gemini test URLs.
+- When an aggregate upstream returns HTTP 400 with `unsupported_capability`, the gateway preserves audio in tool results and tries other eligible routes. If every candidate rejects the capability, the client receives HTTP 400 with the same code.
+- Fixed missing streamed tool calls, out-of-order output and session recovery over WebSocket. Mixed text and image instructions retain their images. Explicit cache durations of `30m` and `12h` are supported.
+
+### Codex and usage
+
+- Updated compatibility with Codex 0.180.0, including per-connection WebSocket message limits, routing affinity and routing hints. Explicit budget limits and workspace policy denials stop retries and account switching.
+- Usage details now distinguish personal spending limits from workspace caps. Managed profiles support Codex `/usage` for actual USD charges on the current platform key in the current UTC month. Incomplete billing data is reported as unavailable.
+
+### Administration and maintenance
+
+- Service Health now shows official OpenAI component status and diagnostics for direct and proxied connections. Fixed platform key ownership assignment and reassignment for web administrators (#549).
+- Updated dependencies to resolve 11 Dependabot alerts.
 - CodexManager as a whole now uses AGPL-3.0-only. Existing MIT grants remain in effect for code previously released under MIT.
 
 ## [0.7.7] - 2026-12-13

@@ -420,7 +420,7 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
 name = "codexmanager-core"
-version = "0.7.7"
+version = "0.8.0"
 dependencies = [
  "base64",
  "chrono",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "codexmanager-service"
-version = "0.7.7"
+version = "0.8.0"
 dependencies = [
  "axum",
  "base64",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "codexmanager-start"
-version = "0.7.7"
+version = "0.8.0"
 dependencies = [
  "codexmanager-service",
  "ctrlc",
@@ -503,7 +503,7 @@ dependencies = [
 
 [[package]]
 name = "codexmanager-storage-seaorm"
-version = "0.7.7"
+version = "0.8.0"
 dependencies = [
  "codexmanager-core",
  "futures-lite",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "codexmanager-web"
-version = "0.7.7"
+version = "0.8.0"
 dependencies = [
  "axum",
  "codexmanager-service",

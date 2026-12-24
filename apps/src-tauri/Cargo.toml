@@ -1,6 +1,6 @@
 [package]
 name = "CodexManager"
-version = "0.7.7"
+version = "0.8.0"
 description = "A Tauri App"
 authors = ["you"]
 license = "AGPL-3.0-only"
