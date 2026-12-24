@@ -1,98 +1,27 @@
-# Repository Engineering Standards
+# CodexManager 协作指南
 
-This file applies to the whole CodexManager repository. For work under `apps/`,
-also read `apps/AGENTS.md`; that file contains the more specific frontend and
-Tauri rules.
+## 范围与入口
 
-## 1. Project Shape
-- `apps/`: Next.js frontend plus the Tauri desktop shell.
-- `apps/src/`: App Router UI, components, hooks, API clients, runtime helpers,
-  i18n, and Zustand state.
-- `apps/src-tauri/`: Tauri v2 application shell, desktop lifecycle, tray/window
-  behavior, native commands, and desktop RPC client code.
-- `crates/core/`: SQLite migrations, storage primitives, auth helpers, and core
-  usage/account data structures.
-- `crates/service/`: local HTTP/RPC service, gateway routing, protocol adapters,
-  account/API key/usage domains, plugins, app settings, and runtime sync.
-- `crates/web/`: service-mode Web UI shell, embedded static UI serving, and
-  `/api/runtime` / `/api/rpc` proxy behavior.
-- `crates/start/`: service-mode launcher that starts service + web together.
-- `scripts/`, `docker/`, `.github/`: build, release, probe, container, and CI
-  automation.
+从 `ARCHITECTURE.md` 和 `TESTING.md` 定位相关模块。改动 `apps/` 时先读 [前端与桌面端约定](apps/AGENTS.md)。工作树可能同时包含其他研发任务，发布脚本和产品行为分开处理。
 
-## 2. Ownership Boundaries
-- Keep UI behavior in `apps/src/`, desktop shell behavior in `apps/src-tauri/`,
-  and service/gateway behavior in `crates/service/`.
-- Put schema and persistence foundation changes in `crates/core/`, especially
-  SQLite migrations and reusable storage helpers.
-- Avoid expanding central entrypoints with unrelated orchestration. Large files
-  should be treated as legacy surfaces; new substantial logic should move into
-  focused modules, hooks, or domain helpers.
-- Do not mix release/script changes with product behavior unless the task
-  explicitly requires it.
+- `apps/src/` 负责 Next.js UI，`apps/src-tauri/` 负责 Tauri 生命周期、托盘、窗口和原生命令。
+- `crates/core/` 管理核心数据、认证公共逻辑和 SQLite 迁移，持久化改动同时检查 `crates/storage-seaorm/` 和现有存储封装。
+- `crates/service/` 负责 HTTP、RPC、网关与业务状态。`crates/web/` 托管静态页面并代理 `/api/runtime`、`/api/rpc`，`crates/start/` 联合启动服务与 Web。普通 Next 开发服务器不能覆盖服务模式。
+- 构建、容器和发布入口在 `scripts/`、`docker/`、`.github/`。非发布任务避免改动这些流程。
 
-## 3. API, RPC, and Command Sync
-- Frontend code must call backend capabilities through typed wrappers in
-  `apps/src/lib/api/`.
-- Desktop IPC should use the centralized `invoke` / `invokeFirst` helpers from
-  `@/lib/api/transport`; do not use raw `fetch()` for desktop commands.
-- Service commands that require a service address should pass parameters through
-  `withAddr()`. App-shell commands such as `app_*`, `open_*`, and window/update
-  helpers may omit it when no service address is needed.
-- Web/service-mode fallback is allowed only through the existing transport
-  stack: `transport.ts`, `transport-web-commands.ts`, `rpc-http.ts`, and
-  `fetchWithRetry`.
-- When adding or renaming a backend command, keep the chain synchronized:
-  Rust implementation, Tauri command registry when applicable, service RPC
-  dispatch/Web command mapping when applicable, and the frontend API wrapper.
-- Preserve the existing underscore command names and camelCase RPC method
-  mapping conventions.
+## 开发约束
 
-## 4. Settings and Persistence
-- New persisted settings need explicit defaults, storage behavior, runtime sync
-  behavior, and UI/API exposure.
-- Check whether a setting affects desktop mode, service mode, web mode, or all
-  three before choosing where to implement it.
-- New `CODEXMANAGER_*` environment variables require documentation updates and
-  should not bypass existing app settings unless startup-time behavior requires
-  an environment-level setting.
-- SQLite schema changes belong in `crates/core/migrations/` and should include
-  storage-level tests when behavior is non-trivial.
+- 新逻辑归入对应领域模块、hook 或辅助函数，避免扩大集中入口。优先使用有类型的请求、响应和存储接口。
+- 新增或重命名命令时，串联核对 Rust 实现、Tauri 注册、服务 RPC 分发、Web 映射及 `apps/src/lib/api/` 的类型封装。保持下划线命令名到 camelCase RPC 的既有映射。
+- 桌面 IPC 复用 `@/lib/api/transport` 的 `invoke` 或 `invokeFirst`，禁止用裸 `fetch` 替代。服务命令用 `withAddr()`，不访问服务的窗口、更新及 `app_*`、`open_*` 等本地命令可省略。Web 回退遵循 `transport.ts`、`transport-web-commands.ts`、`rpc-http.ts` 与 `fetchWithRetry`。
+- 网关或协议转换集中在 `crates/service/src/gateway/` 与 `crates/service/src/http/`。保留 Web 访问控制、角色、计费、账号模式与 API 密钥归属校验。
+- 设置要定义默认值、存储、运行时同步和 UI/API 暴露方式，明确桌面、独立服务、Web 的适用范围。新增 `CODEXMANAGER_*` 更新文档，仅启动阶段确需时才绕过运行时设置。SQLite 迁移放在 `crates/core/migrations/`，非平凡改变补存储测试。
 
-## 5. Frontend and Desktop Rules
-- Follow `apps/AGENTS.md` for Next.js, Tailwind, shadcn/Base UI, React Query,
-  Zustand, glass theme, static export, and Tauri-specific rules.
-- The frontend is statically exported for the desktop shell. Keep routing and
-  asset paths compatible with `output: "export"` and `trailingSlash: true`.
-- The Web UI must continue to work through `codexmanager-web`; a plain static
-  page or ordinary Next dev server is not the complete service-mode runtime.
+## 验收
 
-## 6. Rust Service Rules
-- Keep gateway/protocol changes localized under `crates/service/src/gateway/`
-  and `crates/service/src/http/` unless shared service state is genuinely needed.
-- Protocol adapter changes must consider `/v1/responses`, `/v1/chat/completions`,
-  streaming SSE, non-streaming JSON, tools, and `tool_calls`.
-- Prefer typed request/response structs and existing storage helpers over ad hoc
-  JSON or string manipulation.
-- Web access, roles, billing/account mode, and API key ownership are security
-  boundaries; do not weaken checks for UI convenience.
+从仓库根按影响叠加检查，无法执行时记录具体命令和原因。
 
-## 7. Validation
-- Frontend-only changes: run at least `pnpm -C apps run build` and, when runtime
-  behavior is touched, `pnpm -C apps run test:runtime`.
-- Desktop/static-export changes: run `pnpm -C apps run build:desktop`.
-- Rust/service changes: run `cargo test --workspace`, or the narrowest relevant
-  package test only when the change is clearly isolated.
-- Web shell/transport changes: add `cargo test -p codexmanager-web` and the
-  relevant runtime probe scripts when available.
-- Gateway/protocol changes require targeted regression coverage for streaming,
-  non-streaming, tools, and both supported OpenAI-style endpoints.
-- If a validation step cannot run in the current environment, record the exact
-  command and the reason it was not executed.
-
-## 8. Documentation
-- Keep `README.md`, localized docs under `docs/`, and app-level docs aligned
-  with user-visible behavior, deployment modes, environment variables, and
-  release/build commands.
-- Root governance docs describe repository-level boundaries. App-specific
-  frontend rules belong in `apps/AGENTS.md`.
+- 前端执行 `pnpm -C apps run build`，运行时逻辑加 `pnpm -C apps run test:runtime`，桌面与静态导出执行 `pnpm -C apps run build:desktop`。
+- Rust 或服务执行 `cargo test --workspace`。只有影响明确局限于单个包时，才可缩小到对应包。Web 或传输改动另跑 `cargo test -p codexmanager-web` 及相关运行时探针。
+- 网关协议覆盖 `/v1/responses` 和 `/v1/chat/completions`，分别检查 SSE、非流式 JSON、工具及 `tool_calls`。涉及认证或接入链路时，用获准的测试环境完成端到端请求，输出脱敏证据。
+- 用户可见行为、环境变量、部署或构建变化，同步 `README.md`、`docs/` 下的本地化文档与应用文档。发布任务核对各处版本、产物及更新兼容性。
