@@ -21,7 +21,7 @@ It follows Keep a Changelog with a lightweight adaptation for this repository.
 ### Administration and maintenance
 
 - Service Health now shows official OpenAI component status and diagnostics for direct and proxied connections. Fixed platform key ownership assignment and reassignment for web administrators (#549).
-- Updated dependencies to resolve 11 Dependabot alerts.
+- Updated dependencies to resolve 12 Dependabot alerts.
 - CodexManager as a whole now uses AGPL-3.0-only. Existing MIT grants remain in effect for code previously released under MIT.
 
 ## [0.7.7] - 2026-12-13
