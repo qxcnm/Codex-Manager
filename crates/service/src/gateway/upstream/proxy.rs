@@ -1031,6 +1031,7 @@ pub(in super::super) async fn proxy_validated_request(
                     Ok(AggregateAttemptOutcome::RequestReleased {
                         request: released_request,
                         error,
+                        ..
                     }) => {
                         // 聚合优先混合轮转：聚合候选全部失败，回落账号池。
                         log::debug!(

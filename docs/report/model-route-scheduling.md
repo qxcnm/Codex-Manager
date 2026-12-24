@@ -24,7 +24,11 @@ group/plan restrictions, model permissions, quota, wallet or admission checks.
 
 All branches share one inbound deadline and a 16-transport-attempt budget,
 including executor-local retries and BPS handshakes. Before delivery, connection
-failures and HTTP 408/429/5xx can fall back. Ordinary 4xx, ambiguous delivery
+failures and HTTP 408/429/5xx can fall back. An aggregate branch returning
+HTTP 400 with JSON `error.code` equal to `unsupported_capability` also permits
+fallback to the next eligible branch. If every eligible branch rejects that
+capability, the client receives HTTP 400 with the same error code. The gateway
+preserves the input, including audio in tool results. Ordinary 4xx, ambiguous delivery
 after a submitted POST, downstream cancellation, or already-delivered content
 and tool calls do not trigger model-route replay. Existing account-pool recovery
 still applies inside an account branch. On a scheduled Chat Completions SSE stream,

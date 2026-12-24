@@ -162,6 +162,8 @@ async fn execute(
     }
     let groups = tiers(policy, eligible);
     let mut routes_left = groups.iter().map(Vec::len).sum::<usize>();
+    let total_routes = routes_left;
+    let mut capability_rejections = 0;
     let mut last_error = "model_unavailable: no eligible model routes".to_owned();
     // Exactly one gate for the inbound request, retained through cross-source
     // fallback and deferred delivery, not a new gate on each branch.
@@ -277,7 +279,11 @@ async fn execute(
                     AggregateAttemptOutcome::RequestReleased {
                         request: released,
                         error,
+                        unsupported_capability,
                     } => {
+                        if unsupported_capability {
+                            capability_rejections += 1;
+                        }
                         request = released;
                         last_error = error;
                     }
@@ -319,6 +325,15 @@ async fn execute(
             started_at,
             504,
             "model route request timeout".into(),
+        );
+    }
+    if total_routes > 0 && capability_rejections == total_routes {
+        return respond_error(
+            request,
+            &v,
+            started_at,
+            400,
+            aggregate_api::unsupported_capability_message(last_error),
         );
     }
     if budget_exhausted() {

@@ -87,6 +87,9 @@ fn success(path: &str, stream: bool) -> (String, String) {
     }
 }
 
+#[path = "unsupported_capability.rs"]
+mod unsupported_capability;
+
 #[test]
 fn scheduled_priority_same_source_branches_and_tools_cover_both_endpoints_json_and_sse() {
     let _lock = test_env_guard();

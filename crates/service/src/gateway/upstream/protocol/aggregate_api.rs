@@ -20,6 +20,15 @@ use serde_json::Value;
 
 const AGGREGATE_API_RETRY_ATTEMPTS_PER_CHANNEL: usize = 3;
 
+// A capability rejection is specific to this endpoint/model. Never infer it
+// from a human-readable message or a transient HTTP status.
+fn rejects_capability(status: u16, body: &[u8]) -> bool {
+    status == 400
+        && serde_json::from_slice::<Value>(body).is_ok_and(|value| {
+            value.pointer("/error/code").and_then(Value::as_str) == Some("unsupported_capability")
+        })
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ApiKeyAuthParams {
@@ -1107,7 +1116,11 @@ pub(in super::super) enum AggregateAttemptOutcome {
     Responded,
     /// 请求未被消费且聚合路径失败（仅 `ReleaseRequest` 策略出现），
     /// 调用方可继续后续路由。
-    RequestReleased { request: Request, error: String },
+    RequestReleased {
+        request: Request,
+        error: String,
+        unsupported_capability: bool,
+    },
 }
 
 pub(in super::super) struct AggregateProxyRequest<'a> {
@@ -1378,7 +1391,7 @@ pub(in super::super) async fn proxy_aggregate_request(
     let request_type = request.request_type();
     let scheduled = route_source_for_log == Some("model_route");
     // A scheduled branch is attempted once; the shared send budget also covers
-    // account executors. Legacy per-channel retry behavior is unchanged.
+    // account executors. A capability rejection also ends a legacy channel early.
     let retry_attempts = if scheduled {
         0
     } else {
@@ -1393,6 +1406,7 @@ pub(in super::super) async fn proxy_aggregate_request(
             return Ok(AggregateAttemptOutcome::RequestReleased {
                 request,
                 error: message,
+                unsupported_capability: false,
             });
         }
         super::super::super::record_gateway_request_outcome(path, 404, Some("aggregate_api"));
@@ -1419,6 +1433,7 @@ pub(in super::super) async fn proxy_aggregate_request(
     let mut last_failure_status = 502u16;
 
     let total_candidates = aggregate_api_candidates.len();
+    let mut capability_rejections = 0;
     let secrets_by_candidate_id =
         aggregate_api_secrets_by_candidate_id(storage, &aggregate_api_candidates)?;
     let ordered_candidates = aggregate_api_candidates
@@ -1797,6 +1812,10 @@ pub(in super::super) async fn proxy_aggregate_request(
                 last_attempt_supplier_name = candidate_supplier_name.clone();
                 last_attempt_error = Some(message);
                 last_failure_status = if scheduled { status_code } else { 502 };
+                if rejects_capability(status_code, &upstream_body) {
+                    capability_rejections += 1;
+                    break;
+                }
                 if scheduled && !matches!(status_code, 408 | 429 | 500..=599) {
                     break 'candidates;
                 }
@@ -1955,12 +1974,17 @@ pub(in super::super) async fn proxy_aggregate_request(
 
     let message =
         last_attempt_error.unwrap_or_else(|| "aggregate api upstream response failed".to_string());
-    let status_code = last_failure_status;
+    let unsupported_capability = capability_rejections == total_candidates;
+    let status_code = if unsupported_capability {
+        400
+    } else {
+        last_failure_status
+    };
     if status_code != 499
         && !request
             .as_ref()
             .is_some_and(|request| request.upstream_replay_guard().is_blocked())
-        && (!scheduled || matches!(status_code, 408 | 429 | 500..=599))
+        && (!scheduled || unsupported_capability || matches!(status_code, 408 | 429 | 500..=599))
         && matches!(failure_policy, AggregateFailurePolicy::ReleaseRequest)
     {
         if let Some(released_request) = request.take() {
@@ -1970,12 +1994,18 @@ pub(in super::super) async fn proxy_aggregate_request(
             return Ok(AggregateAttemptOutcome::RequestReleased {
                 request: released_request,
                 error: message,
+                unsupported_capability,
             });
         }
     }
     let request = request.take().ok_or_else(|| {
         "aggregate api request already consumed before failure response".to_string()
     })?;
+    let message = if unsupported_capability {
+        unsupported_capability_message(message)
+    } else {
+        message
+    };
     super::super::super::record_gateway_request_outcome(path, status_code, Some("aggregate_api"));
     super::super::super::trace_log::log_request_final(
         trace_id,
@@ -2028,6 +2058,10 @@ pub(in super::super) async fn proxy_aggregate_request(
     );
     respond_error(request, status_code, message.as_str(), Some(trace_id)).await;
     Ok(AggregateAttemptOutcome::Responded)
+}
+
+pub(in super::super) fn unsupported_capability_message(detail: String) -> String {
+    format!("unsupported_capability: No available route supports this request. {detail}")
 }
 
 fn aggregate_api_secrets_by_candidate_id(

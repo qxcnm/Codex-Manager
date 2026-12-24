@@ -11,6 +11,7 @@ pub(crate) enum ErrorCode {
     PermissionDenied,
     InvalidSettingsPayload,
     InvalidRequestPayload,
+    UnsupportedCapability,
     InputTooLarge,
     ProtocolMappingError,
     RequestBodyTooLarge,
@@ -35,6 +36,7 @@ impl ErrorCode {
             Self::PermissionDenied => "permission_denied",
             Self::InvalidSettingsPayload => "invalid_settings_payload",
             Self::InvalidRequestPayload => "invalid_request_payload",
+            Self::UnsupportedCapability => "unsupported_capability",
             Self::InputTooLarge => "input_too_large",
             Self::ProtocolMappingError => "protocol_mapping_error",
             Self::RequestBodyTooLarge => "request_body_too_large",
@@ -94,6 +96,9 @@ pub(crate) fn classify_message(message: &str) -> ErrorCode {
 
     if eq("unknown_method") {
         return ErrorCode::UnknownMethod;
+    }
+    if starts_with("unsupported_capability:") {
+        return ErrorCode::UnsupportedCapability;
     }
     if eq("permission_denied") || starts_with("permission_denied:") {
         return ErrorCode::PermissionDenied;
