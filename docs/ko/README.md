@@ -95,13 +95,10 @@ PatewayAI는 공식 고품질 모델 API 중계에 집중하며 Claude와 Codex 
 <table>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%201"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="스폰서 모집" width="120" /></a>
+      <a href="https://apione.ai/?source=Codex-Manager" rel="sponsored nofollow"><img src="../../assets/images/sponsors/APIONE-logo-340x112.png" alt="APIONE" width="160" /></a>
     </td>
     <td valign="top">
-      <strong>스폰서 자리 1 · 모집 중</strong><br />
-      노출 채널: 앱 내 스폰서 페이지, GitHub, Gitee, AtomGit, WeChat 그룹 공지, Telegram 그룹 등.<br />
-      브랜드 로고, 제품 소개, 공식 링크를 표시할 수 있습니다. 구체적인 게재 방식은 문의해 주세요.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%201">이 자리 문의하기</a> · 18272669457@163.com
+      이 프로젝트를 후원해 주신 <strong><a href="https://apione.ai/?source=Codex-Manager" rel="sponsored nofollow">APIONE</a></strong>에 감사드립니다! 모델 바꿔치기, 프롬프트 주입, 불안정한 공급자 서비스로 고민하고 계신가요? APIONE은 모델 바꿔치기와 프롬프트 주입을 일절 하지 않습니다. Claude, GPT, Gemini 등 주요 모델을 지원하며 Claude Code, Codex 등 AI 코딩 도구와 호환됩니다. API 중계 서비스 사업자와 개인 사용자 모두 이용할 수 있으며, 리셀러 전용 요금과 대량 이용 할인을 제공합니다.
     </td>
   </tr>
   <tr>

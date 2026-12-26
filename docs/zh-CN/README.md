@@ -95,13 +95,10 @@ PatewayAI 专注于官方高质量模型 API 中继，完整支持 Claude、Code
 <table>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%201"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="赞助商招募" width="120" /></a>
+      <a href="https://apione.ai/?source=Codex-Manager" rel="sponsored nofollow"><img src="../../assets/images/sponsors/APIONE-logo-340x112.png" alt="APIONE" width="160" /></a>
     </td>
     <td valign="top">
-      <strong>赞助位 1 · 招募中</strong><br />
-      展示渠道：软件内赞助页、GitHub、Gitee、AtomGit、微信群公告、Telegram（TG）群等。<br />
-      支持品牌 Logo、产品介绍与官方链接展示，具体展示安排欢迎联系洽谈。<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%201">洽谈此赞助位</a> · 18272669457@163.com
+      感谢 <strong><a href="https://apione.ai/?source=Codex-Manager" rel="sponsored nofollow">APIONE</a></strong> 对本项目的赞助！还在为模型掺水、提示词注入、上游不稳定而烦恼？APIONE 坚持 0 掺水、0 注入，支持 Claude、GPT、Gemini 等主流模型，兼容 Claude Code、Codex 等 AI 编程工具。欢迎各大中转站个人用户接入，提供专属代理价格，量大更优惠！
     </td>
   </tr>
   <tr>

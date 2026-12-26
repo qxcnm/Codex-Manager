@@ -97,13 +97,10 @@ Economy mode starts as low as 5% of standard rates. <a href="https://pateway.ai/
 <table>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%201"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="Sponsorship opportunity" width="120" /></a>
+      <a href="https://apione.ai/?source=Codex-Manager" rel="sponsored nofollow"><img src="../../assets/images/sponsors/APIONE-logo-340x112.png" alt="APIONE" width="160" /></a>
     </td>
     <td valign="top">
-      <strong>Sponsorship slot 1 · Open</strong><br />
-      Display channels: the in-app Sponsors page, GitHub, Gitee, AtomGit, WeChat group announcements, Telegram groups, and more.<br />
-      Showcase your logo, product introduction, and official link. Contact us to discuss placement details.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%201">Discuss this slot</a> · 18272669457@163.com
+      Thanks to <strong><a href="https://apione.ai/?source=Codex-Manager" rel="sponsored nofollow">APIONE</a></strong> for sponsoring this project! Worried about model substitutions, prompt injection, or unreliable upstream providers? APIONE promises zero model substitutions and zero prompt injection. It supports leading models including Claude, GPT, and Gemini and works with AI coding tools such as Claude Code and Codex. API resellers and individual users are welcome. Special reseller rates and volume discounts are available.
     </td>
   </tr>
   <tr>

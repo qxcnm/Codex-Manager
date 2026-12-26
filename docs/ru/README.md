@@ -97,13 +97,10 @@ PatewayAI специализируется на высококачественн
 <table>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%201"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="Приглашаем спонсоров" width="120" /></a>
+      <a href="https://apione.ai/?source=Codex-Manager" rel="sponsored nofollow"><img src="../../assets/images/sponsors/APIONE-logo-340x112.png" alt="APIONE" width="160" /></a>
     </td>
     <td valign="top">
-      <strong>Спонсорское место 1 · Открыто</strong><br />
-      Каналы размещения: страница спонсоров в приложении, GitHub, Gitee, AtomGit, объявления в группах WeChat, группы Telegram и другие.<br />
-      Разместите логотип, описание продукта и официальную ссылку. Свяжитесь с нами, чтобы обсудить детали размещения.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%201">Обсудить это место</a> · 18272669457@163.com
+      Благодарим <strong><a href="https://apione.ai/?source=Codex-Manager" rel="sponsored nofollow">APIONE</a></strong> за поддержку проекта! Беспокоят подмена моделей, внедрение сторонних инструкций в промпты или сбои у поставщиков? APIONE гарантирует работу без подмены моделей и внедрения инструкций. Сервис поддерживает Claude, GPT, Gemini и другие популярные модели и совместим с Claude Code, Codex и другими ИИ-инструментами для программирования. Подключиться могут как API-посредники, так и частные пользователи. Доступны специальные тарифы для партнёров и скидки за объём.
     </td>
   </tr>
   <tr>
