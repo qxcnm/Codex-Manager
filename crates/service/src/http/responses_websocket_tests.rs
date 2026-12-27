@@ -1660,7 +1660,7 @@ fn upstream_websocket_request_preserves_agent_assertion_and_fedramp() {
 }
 
 #[test]
-fn websocket_client_metadata_preserves_rewritten_codex_metadata() {
+fn websocket_client_metadata_overrides_rewritten_defaults() {
     let incoming_headers = sample_incoming_headers_with_metadata();
     let metadata = merge_client_metadata(
         Some(json!({
@@ -1680,8 +1680,8 @@ fn websocket_client_metadata_preserves_rewritten_codex_metadata() {
     assert_eq!(
         metadata,
         json!({
-            "x-codex-installation-id": "install-from-rewrite",
-            "source": "rewrite",
+            "x-codex-installation-id": "install-from-client",
+            "source": "client",
             "count": "7",
             "enabled": "true",
             "x-codex-turn-metadata": "turn-meta-1",
@@ -1746,6 +1746,7 @@ fn websocket_frame_metadata_overrides_initial_handshake_on_each_turn() {
             "model": "gpt-6.1-sol",
             "input": [{"role": "user", "content": [{"type": "input_text", "text": "hello"}]}],
             "client_metadata": {
+                "x-codex-installation-id": "install-from-client",
                 "x-codex-turn-metadata": turn_metadata,
                 "x-codex-window-id": "window-current:1",
                 "x-openai-subagent": "collab_spawn",
@@ -1757,6 +1758,7 @@ fn websocket_frame_metadata_overrides_initial_handshake_on_each_turn() {
             .unwrap_or_else(|_| panic!("rewrite websocket frame failed"));
         let value: Value = serde_json::from_str(&prepared.text).expect("parse prepared frame");
         for key in [
+            "x-codex-installation-id",
             "x-codex-turn-metadata",
             "x-codex-window-id",
             "x-openai-subagent",

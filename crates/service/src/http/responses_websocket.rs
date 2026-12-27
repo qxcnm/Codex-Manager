@@ -2318,8 +2318,9 @@ fn merge_client_metadata(
     incoming_headers: &crate::gateway::IncomingHeaderSnapshot,
 ) -> Option<Value> {
     let mut mapped = HashMap::new();
-    merge_metadata_value(&mut mapped, client_metadata);
+    // The rewrite ran without client metadata, so it only holds gateway defaults.
     merge_metadata_value(&mut mapped, rewritten_metadata);
+    merge_metadata_value(&mut mapped, client_metadata);
     insert_header_metadata(
         &mut mapped,
         X_CODEX_TURN_METADATA_HEADER,
