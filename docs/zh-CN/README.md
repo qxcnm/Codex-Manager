@@ -76,10 +76,6 @@
 
 ## 赞助商
 
-本项目现开放赞助合作。赞助方可在 README 及项目内的赞助展示区域展示品牌 Logo、简介及官方链接；具体文案、展示位置、展示周期与上线时间由双方协商确认。为保持项目调性与用户体验，合作内容需与开发者或 AI 工具生态相关，并符合相关法律法规。
-
-**合作洽谈：** 可通过微信、Telegram 或邮箱 `18272669457@163.com` 联系，添加好友时请备注“赞助合作”。
-
 感谢以下朋友与伙伴对 CodexManager 的支持。
 
 [![PatewayAI 官方高质量模型 API 中继服务](../../assets/images/sponsors/patewayai-banner-cn-4k.png)](https://pateway.ai/?ch=kimnmd)
@@ -103,68 +99,12 @@ PatewayAI 专注于官方高质量模型 API 中继，完整支持 Claude、Code
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="https://console.x6.ai/register?code=5kf9e6yh" rel="sponsored nofollow">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="../../assets/images/sponsors/x6ai-sponsor-dark.png" />
-          <img src="../../assets/images/sponsors/x6ai-sponsor-light.png" alt="x6.ai" width="160" />
-        </picture>
-      </a>
-    </td>
-    <td valign="top">
-      <strong><a href="https://console.x6.ai/register?code=5kf9e6yh" rel="sponsored nofollow">x6.ai</a></strong> — 一个 Key 畅用 Claude、GPT、Gemini、DeepSeek、Grok 等主流模型，完全兼容 OpenAI 接口。Claude 低至官价 1.9 折；5 美元订阅套餐，用量约等于 Claude 官方 20 美元 Pro 套餐。自带定制 Harness 客户端，免配置、开箱即用，新手也能轻松上手。首充立减 20%。
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%203"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="赞助商招募" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>赞助位 3 · 招募中</strong><br />
-      展示渠道：软件内赞助页、GitHub、Gitee、AtomGit、微信群公告、Telegram（TG）群等。<br />
-      支持品牌 Logo、产品介绍与官方链接展示，具体展示安排欢迎联系洽谈。<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%203">洽谈此赞助位</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%204"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="赞助商招募" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>赞助位 4 · 招募中</strong><br />
-      展示渠道：软件内赞助页、GitHub、Gitee、AtomGit、微信群公告、Telegram（TG）群等。<br />
-      支持品牌 Logo、产品介绍与官方链接展示，具体展示安排欢迎联系洽谈。<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%204">洽谈此赞助位</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%205"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="赞助商招募" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>赞助位 5 · 招募中</strong><br />
-      展示渠道：软件内赞助页、GitHub、Gitee、AtomGit、微信群公告、Telegram（TG）群等。<br />
-      支持品牌 Logo、产品介绍与官方链接展示，具体展示安排欢迎联系洽谈。<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%205">洽谈此赞助位</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
       <a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow"><img src="../../assets/images/sponsors/zhitu.png" alt="知途·拾价" width="120" /></a>
     </td>
     <td valign="top">
       「<strong><a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow">知途·拾价</a></strong>」，把各家卡网、发卡站的数字商品和服务报价放在一起。<br />
       账号、会员订阅、额度、兑换码、软件工具、教程，还有邮箱、接码、IP／代理等配套服务，都可以来搜。<br />
       找商品、找商家、看行情，比价格。
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="https://daitouai.net">
-        <img src="../../assets/images/sponsors/daitouai.svg" alt="呆头 AI" width="120" />
-      </a>
-    </td>
-    <td valign="top">
-      <strong><a href="https://daitouai.net">呆头 AI</a></strong> 专注于国内主流大模型 API 服务，提供 GLM、Kimi、DeepSeek 等模型的便捷接入，适用于对话问答、代码生成、内容创作和自动化开发等常见场景。平台主打比官方更实惠的价格，支持个人开发者快速试用，也适合独立项目与团队按需调用，帮助降低国内大模型的使用成本。欢迎通过<a href="https://daitouai.net">官网</a>了解可用模型、接入方式与最新优惠。
     </td>
   </tr>
   <tr>
@@ -193,9 +133,13 @@ PatewayAI 专注于官方高质量模型 API 中继，完整支持 Claude、Code
   </tr>
 </table>
 
-
 其他支持者：呆头呆脑、 [Wonderdch](https://github.com/Wonderdch)、[suxinwl](https://github.com/suxinwl)、[Hermit](https://github.com/HermitChen)、[Suifeng023](https://github.com/Suifeng023)、[HK-hub](https://github.com/HK-hub)
 
+### 🤝 成为赞助商
+
+您的赞助将支持 CodexManager 的持续开发。我们可以在 README、应用和社区介绍您的 AI 产品或开发工具。
+
+**洽谈合作** · [18272669457@163.com](mailto:18272669457@163.com?subject=CodexManager%20sponsorship)
 
 ## ☕ 支持项目 (Support)
 

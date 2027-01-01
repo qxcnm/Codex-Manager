@@ -78,10 +78,6 @@ CodexManager — локальный менеджер пула аккаунтов
 
 ## Спонсоры
 
-Проект открыт для спонсорского сотрудничества. Спонсоры могут разместить в README и внутри проекта логотип бренда, описание и официальную ссылку. Текст, позиция, срок показа и дата публикации согласовываются сторонами. Партнёрские материалы должны быть связаны с экосистемой разработчиков или AI-инструментов и соответствовать законодательству.
-
-**Связь по сотрудничеству:** WeChat, Telegram или электронная почта `18272669457@163.com`; при добавлении в WeChat укажите «Спонсорство».
-
 Благодарим друзей и партнёров за поддержку CodexManager.
 
 [![PatewayAI — официальный высококачественный API relay для моделей](../../assets/images/sponsors/patewayai-banner-en-4k.png)](https://pateway.ai/?ch=kimnmd)
@@ -105,66 +101,12 @@ PatewayAI специализируется на высококачественн
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="https://console.x6.ai/register?code=5kf9e6yh" rel="sponsored nofollow">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="../../assets/images/sponsors/x6ai-sponsor-dark.png" />
-          <img src="../../assets/images/sponsors/x6ai-sponsor-light.png" alt="x6.ai" width="160" />
-        </picture>
-      </a>
-    </td>
-    <td valign="top">
-      <strong><a href="https://console.x6.ai/register?code=5kf9e6yh" rel="sponsored nofollow">x6.ai</a></strong> — One API key for Claude, GPT, Gemini, DeepSeek, Grok and more, fully OpenAI-compatible. Get Claude at up to 81% off official pricing, and our $5 plan gets you about the same usage as Claude's official $20 Pro plan. Comes with a custom Harness client that works out of the box — zero setup, beginner-friendly. 20% off your first top-up.
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%203"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="Приглашаем спонсоров" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>Спонсорское место 3 · Открыто</strong><br />
-      Каналы размещения: страница спонсоров в приложении, GitHub, Gitee, AtomGit, объявления в группах WeChat, группы Telegram и другие.<br />
-      Разместите логотип, описание продукта и официальную ссылку. Свяжитесь с нами, чтобы обсудить детали размещения.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%203">Обсудить это место</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%204"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="Приглашаем спонсоров" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>Спонсорское место 4 · Открыто</strong><br />
-      Каналы размещения: страница спонсоров в приложении, GitHub, Gitee, AtomGit, объявления в группах WeChat, группы Telegram и другие.<br />
-      Разместите логотип, описание продукта и официальную ссылку. Свяжитесь с нами, чтобы обсудить детали размещения.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%204">Обсудить это место</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%205"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="Приглашаем спонсоров" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>Спонсорское место 5 · Открыто</strong><br />
-      Каналы размещения: страница спонсоров в приложении, GitHub, Gitee, AtomGit, объявления в группах WeChat, группы Telegram и другие.<br />
-      Разместите логотип, описание продукта и официальную ссылку. Свяжитесь с нами, чтобы обсудить детали размещения.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%205">Обсудить это место</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
       <a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow"><img src="../../assets/images/sponsors/zhitu.png" alt="知途·拾价" width="120" /></a>
     </td>
     <td valign="top">
       <strong><a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow">知途·拾价</a></strong> собирает цены на цифровые товары и услуги с торговых площадок и сайтов с автоматической выдачей покупок.<br />
       Здесь можно искать аккаунты, подписки, квоты использования, коды активации, программные инструменты, учебные материалы, а также сопутствующие услуги: электронную почту, приём SMS, IP-адреса и прокси.<br />
       Находите товары и продавцов, узнавайте рыночные цены и сравнивайте предложения.
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="https://daitouai.net"><img src="../../assets/images/sponsors/daitouai.svg" alt="Daitou AI (呆头 AI)" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong><a href="https://daitouai.net">Daitou AI (呆头 AI)</a></strong> специализируется на API ведущих китайских больших моделей и упрощает подключение GLM, Kimi, DeepSeek и других моделей для диалогов, генерации кода, создания контента и автоматизации разработки. Платформа предлагает цены ниже официальных, быстрый пробный доступ для индивидуальных разработчиков и использование по потребности для независимых проектов и команд, помогая снизить расходы на китайские модели. Доступные модели, способы подключения и текущие предложения опубликованы на <a href="https://daitouai.net">официальном сайте</a>.
     </td>
   </tr>
   <tr>
@@ -190,6 +132,12 @@ PatewayAI специализируется на высококачественн
 </table>
 
 Другие участники поддержки: 呆头呆脑, [Wonderdch](https://github.com/Wonderdch), [suxinwl](https://github.com/suxinwl), [Hermit](https://github.com/HermitChen), [Suifeng023](https://github.com/Suifeng023), [HK-hub](https://github.com/HK-hub)
+
+### 🤝 Стать спонсором
+
+Поддержите разработку CodexManager. Мы можем рассказать о вашем инструменте для разработчиков или ИИ-продукте в README, на странице спонсоров в приложении и в сообществе проекта.
+
+**Связаться с нами** · [18272669457@163.com](mailto:18272669457@163.com?subject=CodexManager%20sponsorship)
 
 ## ☕ Поддержать проект
 

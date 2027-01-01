@@ -76,10 +76,6 @@ CodexManager는 데스크톱 앱과 서비스 모드에서 Codex 계정, 사용�
 
 ## 스폰서
 
-이 프로젝트는 스폰서 협업을 받고 있습니다. 스폰서는 README와 프로젝트 내 스폰서 영역에 브랜드 로고, 소개, 공식 링크를 표시할 수 있습니다. 문구, 위치, 표시 기간, 게시 시점은 상호 협의하며, 개발자 또는 AI 도구 생태계와 관련되고 관련 법규를 준수해야 합니다.
-
-**협업 문의:** WeChat, Telegram 또는 `18272669457@163.com`으로 연락해 주세요. WeChat 친구 추가 시 “스폰서 협업”이라고 적어 주세요.
-
 CodexManager를 지원해 주신 모든 분과 파트너께 감사드립니다.
 
 [![PatewayAI 공식 고품질 모델 API 중계 서비스](../../assets/images/sponsors/patewayai-banner-en-4k.png)](https://pateway.ai/?ch=kimnmd)
@@ -103,66 +99,12 @@ PatewayAI는 공식 고품질 모델 API 중계에 집중하며 Claude와 Codex 
   </tr>
   <tr>
     <td align="center" valign="middle" width="180">
-      <a href="https://console.x6.ai/register?code=5kf9e6yh" rel="sponsored nofollow">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="../../assets/images/sponsors/x6ai-sponsor-dark.png" />
-          <img src="../../assets/images/sponsors/x6ai-sponsor-light.png" alt="x6.ai" width="160" />
-        </picture>
-      </a>
-    </td>
-    <td valign="top">
-      <strong><a href="https://console.x6.ai/register?code=5kf9e6yh" rel="sponsored nofollow">x6.ai</a></strong> — One API key for Claude, GPT, Gemini, DeepSeek, Grok and more, fully OpenAI-compatible. Get Claude at up to 81% off official pricing, and our $5 plan gets you about the same usage as Claude's official $20 Pro plan. Comes with a custom Harness client that works out of the box — zero setup, beginner-friendly. 20% off your first top-up.
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%203"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="스폰서 모집" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>스폰서 자리 3 · 모집 중</strong><br />
-      노출 채널: 앱 내 스폰서 페이지, GitHub, Gitee, AtomGit, WeChat 그룹 공지, Telegram 그룹 등.<br />
-      브랜드 로고, 제품 소개, 공식 링크를 표시할 수 있습니다. 구체적인 게재 방식은 문의해 주세요.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%203">이 자리 문의하기</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%204"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="스폰서 모집" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>스폰서 자리 4 · 모집 중</strong><br />
-      노출 채널: 앱 내 스폰서 페이지, GitHub, Gitee, AtomGit, WeChat 그룹 공지, Telegram 그룹 등.<br />
-      브랜드 로고, 제품 소개, 공식 링크를 표시할 수 있습니다. 구체적인 게재 방식은 문의해 주세요.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%204">이 자리 문의하기</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%205"><img src="../../assets/images/sponsors/sponsor-recruitment.svg" alt="스폰서 모집" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong>스폰서 자리 5 · 모집 중</strong><br />
-      노출 채널: 앱 내 스폰서 페이지, GitHub, Gitee, AtomGit, WeChat 그룹 공지, Telegram 그룹 등.<br />
-      브랜드 로고, 제품 소개, 공식 링크를 표시할 수 있습니다. 구체적인 게재 방식은 문의해 주세요.<br />
-      <a href="mailto:18272669457@163.com?subject=CodexManager%20sponsorship%20-%20slot%205">이 자리 문의하기</a> · 18272669457@163.com
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
       <a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow"><img src="../../assets/images/sponsors/zhitu.png" alt="知途·拾价" width="120" /></a>
     </td>
     <td valign="top">
       <strong><a href="https://price.yufu.pub/?c=7fb608" rel="sponsored nofollow">知途·拾价</a></strong>는 여러 디지털 상품 마켓과 자동 발급 사이트의 디지털 상품 및 서비스 가격을 한곳에 모읍니다.<br />
       계정, 멤버십 구독, 사용 크레딧, 교환 코드, 소프트웨어 도구, 튜토리얼뿐 아니라 이메일, SMS 수신, IP/프록시 등의 부가 서비스도 검색할 수 있습니다.<br />
       상품과 판매자를 찾고, 시세를 확인하고, 가격을 비교하세요.
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="180">
-      <a href="https://daitouai.net"><img src="../../assets/images/sponsors/daitouai.svg" alt="DaitouAI (呆头 AI)" width="120" /></a>
-    </td>
-    <td valign="top">
-      <strong><a href="https://daitouai.net">DaitouAI (呆头 AI)</a></strong>는 중국 주요 대규모 모델 API 서비스를 전문으로 하며 GLM, Kimi, DeepSeek 등에 간편하게 연결할 수 있습니다. 대화와 질의응답, 코드 생성, 콘텐츠 제작, 자동화 개발에 적합하며 공식 가격보다 저렴한 요금을 제공합니다. 개인 개발자의 빠른 체험부터 독립 프로젝트와 팀의 필요에 따른 호출까지 중국 모델 사용 비용을 낮출 수 있습니다. 사용 가능한 모델, 연결 방법, 최신 혜택은 <a href="https://daitouai.net">공식 사이트</a>에서 확인하세요.
     </td>
   </tr>
   <tr>
@@ -188,6 +130,12 @@ PatewayAI는 공식 고품질 모델 API 중계에 집중하며 Claude와 Codex 
 </table>
 
 그 밖의 후원자: 呆头呆脑, [Wonderdch](https://github.com/Wonderdch), [suxinwl](https://github.com/suxinwl), [Hermit](https://github.com/HermitChen), [Suifeng023](https://github.com/Suifeng023), [HK-hub](https://github.com/HK-hub)
+
+### 🤝 CodexManager 스폰서 되기
+
+개발자 도구나 AI 제품을 만드는 팀의 후원을 환영합니다. README와 앱 내 스폰서 페이지, 개발자 커뮤니티에서 제품을 소개해 드릴 수 있습니다.
+
+**후원 문의** · [18272669457@163.com](mailto:18272669457@163.com?subject=CodexManager%20sponsorship)
 
 ## ☕ 프로젝트 후원
 
