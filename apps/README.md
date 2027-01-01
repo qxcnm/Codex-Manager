@@ -61,6 +61,7 @@ pnpm exec playwright test
 
 ## 当前前端重点
 
+- 管理员在首页切换「按天」和「按小时」时，图表会重置缩放，保留所选指标、「全部模型」开关状态和手动选中且仍有数据的模型。
 - 模型管理页维护唯一的模型目录 V2，来源只有 `builtin` / `custom`，并原子保存 model、整数价格阶梯、routes、permission groups 和 instructions policy。
 - 模型列表显示 enabled、origin、price status、instructions mode 和 route 状态；hidden 模型只在显式筛选中出现。
 - 当前内置目录共 11 条记录：GPT-6 Astra/Sol/Luna、GPT-5.6 Sol/Terra/Luna、GPT-5.5、GPT Image 2 和两个 Image 2.5 变体共 10 款模型默认可见；只有 `codex-auto-review` 默认隐藏。

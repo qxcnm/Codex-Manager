@@ -253,6 +253,7 @@ PatewayAI는 공식 고품질 모델 API 중계에 집중하며 Claude와 Codex 
 - 로컬 게이트웨이: Codex CLI, Gemini CLI, Claude Code와 타사 도구를 위한 OpenAI 호환 엔드포인트; Gemini → `/v1/responses`, SSE, tools, MCP, skills, 요청/스트림 timeout 지원.
 - Codex 게이트웨이는 텍스트와 이미지가 섞인 지시문과 명시적으로 지정한 `prompt_cache_options.ttl` 값(`30m` 또는 `12h`)을 유지합니다. 전체 기록이 있으면 응답 ID가 만료된 WebSocket 세션을 복구할 수 있습니다. 지출 한도나 워크스페이스 정책으로 요청이 명시적으로 거부되면 재시도를 중단합니다.
 - 이미지 생성: 공식 Codex 동작에 따라 `/v1/responses`에 `image_generation` tool을 기본 주입하며, 명시적 tool 전달과 `/v1/images/generations`, `/v1/images/edits` 호환 엔드포인트를 지원합니다. Images API 호환 메인 모델의 기본값은 `gpt-6-luna`이며, 이미지 tool의 기본 모델은 `gpt-image-2`이고 Image 2.5 두 변형은 명시적으로 선택할 수 있습니다.
+- 관리자 대시보드에서 **일별**과 **시간별**을 전환하면 차트 배율은 초기화되지만 선택한 지표와 **모든 모델** 표시 설정, 직접 선택한 모델 중 데이터가 있는 모델은 유지됩니다.
 
 ## 스크린샷
 

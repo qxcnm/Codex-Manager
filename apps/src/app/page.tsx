@@ -28,6 +28,7 @@ import {
 } from "@/components/dashboard/dashboard-gateway-status";
 import {
   AdminUsageTrendChart,
+  useAdminUsageChartSelection,
   type AdminUsageGranularity,
 } from "@/components/dashboard/admin-usage-trend-chart";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -606,6 +607,7 @@ function AdminUsageAnalyticsCard({
   onGranularityChange: (granularity: AdminUsageGranularity) => void;
 }) {
   const { t, locale } = useI18n();
+  const chartSelection = useAdminUsageChartSelection();
   const [zoomWindow, setZoomWindow] = useState<{
     startIndex: number;
     endIndex: number;
@@ -812,6 +814,7 @@ function AdminUsageAnalyticsCard({
         {summary.seriesUsage.length > 0 ? (
           <AdminUsageTrendChart
             summary={summary}
+            selection={chartSelection}
             granularity={granularity}
             onGranularityChange={onGranularityChange}
             hourlyAvailable={

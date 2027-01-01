@@ -75,22 +75,6 @@ function intlLocaleFromAppLocale(locale: AppLocale): string {
   return INTL_LOCALE_BY_APP_LOCALE[locale as Exclude<AppLocale, "zh-CN">] ?? "zh-CN";
 }
 
-function formatBucketLabel(
-  value: number,
-  granularity: AdminUsageGranularity,
-  locale: AppLocale,
-): string {
-  const date = new Date(value * 1_000);
-  if (Number.isNaN(date.getTime())) return "--";
-  return new Intl.DateTimeFormat(intlLocaleFromAppLocale(locale), {
-    month: "2-digit",
-    day: "2-digit",
-    ...(granularity === "hour"
-      ? { hour: "2-digit", minute: "2-digit", hour12: false }
-      : {}),
-  }).format(date);
-}
-
 function metricValue(usage: DashboardTokenUsage, metric: AdminUsageMetric): number {
   return metric === "requests" ? usage.requestCount : usage.totalTokens;
 }
@@ -110,23 +94,30 @@ function fallbackSeries(summary: DashboardAdminUsageSummary): DashboardUsageSeri
   }));
 }
 
+export function useAdminUsageChartSelection() {
+  const [metric, setMetric] = useState<AdminUsageMetric>("tokens");
+  const [selectedModels, setSelectedModels] = useState<string[]>([]);
+  const [showTotal, setShowTotal] = useState(false);
+  return { metric, setMetric, selectedModels, setSelectedModels, showTotal, setShowTotal };
+}
+
 export function AdminUsageTrendChart({
   summary,
+  selection,
   granularity,
   onGranularityChange,
   hourlyAvailable,
   isRefreshing,
 }: {
   summary: DashboardAdminUsageSummary;
+  selection: ReturnType<typeof useAdminUsageChartSelection>;
   granularity: AdminUsageGranularity;
   onGranularityChange: (granularity: AdminUsageGranularity) => void;
   hourlyAvailable: boolean;
   isRefreshing: boolean;
 }) {
   const { t, locale } = useI18n();
-  const [metric, setMetric] = useState<AdminUsageMetric>("tokens");
-  const [selectedModels, setSelectedModels] = useState<string[]>([]);
-  const [showTotal, setShowTotal] = useState(false);
+  const { metric, setMetric, selectedModels, setSelectedModels, showTotal, setShowTotal } = selection;
   const [hoveredModel, setHoveredModel] = useState<string | null>(null);
   const [zoomWindow, setZoomWindow] = useState<{
     startIndex: number;
@@ -171,13 +162,33 @@ export function AdminUsageTrendChart({
           model,
           key: `model${stableIndex}`,
           color: MODEL_SERIES_COLORS[stableIndex % MODEL_SERIES_COLORS.length],
+          usageByBucket: new Map(
+            summary.modelUsage[stableIndex].points.map((point) => [
+              point.bucketStartTs,
+              point.usage,
+            ]),
+          ),
         };
       }),
-    [activeModels, stableModelIndexByName],
+    [activeModels, stableModelIndexByName, summary.modelUsage],
   );
+  const points = useMemo(() => {
+    const formatter = new Intl.DateTimeFormat(intlLocaleFromAppLocale(locale), {
+      month: "2-digit",
+      day: "2-digit",
+      ...(granularity === "hour"
+        ? { hour: "2-digit", minute: "2-digit", hour12: false }
+        : {}),
+    });
+    return fallbackSeries(summary).map(({ bucketStartTs, usage }) => {
+      const date = new Date(bucketStartTs * 1_000);
+      const label = Number.isNaN(date.getTime()) ? "--" : formatter.format(date);
+      return { bucketStartTs, usage, label };
+    });
+  }, [granularity, locale, summary]);
   const shouldShowTotal = showTotal || modelDefinitions.length === 0;
   const hasUsageActivity =
-    fallbackSeries(summary).some(
+    points.some(
       ({ usage }) => usage.requestCount > 0 || usage.totalTokens > 0,
     ) ||
     summary.modelUsage.some(
@@ -200,34 +211,20 @@ export function AdminUsageTrendChart({
   }, [modelDefinitions, t]);
 
   const chartData = useMemo(() => {
-    const points = fallbackSeries(summary);
-    const modelPointMaps = new Map(
-      summary.modelUsage.map((series) => [
-        series.model,
-        new Map(series.points.map((point) => [point.bucketStartTs, point.usage])),
-      ]),
-    );
-    return points.map((point) => {
-      const label = formatBucketLabel(
-        point.bucketStartTs,
-        granularity,
-        locale,
-      );
+    return points.map(({ bucketStartTs, label, usage }) => {
       const row: Record<string, number | string> = {
-        bucketStartTs: point.bucketStartTs,
+        bucketStartTs,
         label,
         name: label,
-        total: metricValue(point.usage, metric),
+        total: metricValue(usage, metric),
       };
-      for (const definition of modelDefinitions) {
-        const usage = modelPointMaps
-          .get(definition.model)
-          ?.get(point.bucketStartTs);
-        row[definition.key] = usage ? metricValue(usage, metric) : 0;
+      for (const { key, usageByBucket } of modelDefinitions) {
+        const modelUsage = usageByBucket.get(bucketStartTs);
+        row[key] = modelUsage ? metricValue(modelUsage, metric) : 0;
       }
       return row;
     });
-  }, [granularity, locale, metric, modelDefinitions, summary]);
+  }, [metric, modelDefinitions, points]);
 
   const normalizedZoomWindow = useMemo(() => {
     if (chartData.length === 0) return null;
@@ -278,23 +275,22 @@ export function AdminUsageTrendChart({
     };
   }, [summary.rangeEndTs, summary.rangeStartTs, summary.seriesBucketSeconds]);
 
-  const formatMetric = (value: number) =>
-    metric === "requests"
-      ? new Intl.NumberFormat(intlLocaleFromAppLocale(locale), {
-          notation: "compact",
-          maximumFractionDigits: 1,
-        }).format(Math.max(0, value))
-      : formatCompactTokenAmount(value);
-  const yAxisWidth = estimateChartYAxisWidth(
-    [
-      0,
-      ...visibleChartData.flatMap((row) => [
-        ...(shouldShowTotal ? [Number(row.total)] : []),
-        ...modelDefinitions.map((definition) => Number(row[definition.key] ?? 0)),
-      ]),
-    ],
-    formatMetric,
-  );
+  const formatMetric = useMemo(() => {
+    if (metric === "tokens") return formatCompactTokenAmount;
+    const formatter = new Intl.NumberFormat(intlLocaleFromAppLocale(locale), {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    });
+    return (value: number) => formatter.format(Math.max(0, value));
+  }, [locale, metric]);
+  const yAxisWidth = useMemo(() => {
+    const values = [0];
+    for (const row of visibleChartData) {
+      if (shouldShowTotal) values.push(Number(row.total));
+      for (const { key } of modelDefinitions) values.push(Number(row[key] ?? 0));
+    }
+    return estimateChartYAxisWidth(values, formatMetric);
+  }, [formatMetric, modelDefinitions, shouldShowTotal, visibleChartData]);
 
   const handleWheelZoom = (event: ReactWheelEvent<HTMLDivElement>) => {
     if (chartData.length <= 2) return;
@@ -336,9 +332,9 @@ export function AdminUsageTrendChart({
     if (activeModels.length >= MAX_SELECTED_MODELS) return;
     setSelectedModels([...activeModels, model]);
   };
-  const totalMetricForRange = fallbackSeries(summary).reduce(
-    (total, point) => total + metricValue(point.usage, metric),
-    0,
+  const totalMetricForRange = useMemo(
+    () => points.reduce((total, point) => total + metricValue(point.usage, metric), 0),
+    [metric, points],
   );
 
   return (
@@ -460,6 +456,7 @@ export function AdminUsageTrendChart({
               const color =
                 MODEL_SERIES_COLORS[stableIndex % MODEL_SERIES_COLORS.length];
               const value = metricValue(series.usage, metric);
+              const formattedValue = formatMetric(value);
               const share =
                 totalMetricForRange > 0 ? (value / totalMetricForRange) * 100 : 0;
               return (
@@ -472,10 +469,10 @@ export function AdminUsageTrendChart({
                   style={isSelected ? {
                     backgroundColor: `color-mix(in srgb, ${color} 9%, var(--card-solid))`,
                   } : undefined}
-                  aria-label={`${model}: ${formatMetric(value)}, ${share.toFixed(1)}%`}
+                  aria-label={`${model}: ${formattedValue}, ${share.toFixed(1)}%`}
                   aria-pressed={isSelected}
                   disabled={disabled}
-                  title={`${model} · ${formatMetric(value)} · ${share.toFixed(1)}%`}
+                  title={`${model} · ${formattedValue} · ${share.toFixed(1)}%`}
                   onClick={() => toggleModel(model)}
                   onMouseEnter={() => isSelected && setHoveredModel(model)}
                   onMouseLeave={() => setHoveredModel(null)}
@@ -503,7 +500,7 @@ export function AdminUsageTrendChart({
                   />
                   <span className="max-w-32 truncate">{model}</span>
                   <span className="text-[11px] tabular-nums text-muted-foreground">
-                    {formatMetric(value)} · {share.toFixed(0)}%
+                    {formattedValue} · {share.toFixed(0)}%
                   </span>
                 </Button>
               );

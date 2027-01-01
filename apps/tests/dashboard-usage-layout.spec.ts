@@ -253,13 +253,14 @@ for (const theme of ["iris", "graphite"]) {
     await waitForLines(card, 2);
     await card.getByRole("button", { name: "恢复默认", exact: true }).click();
     await expect(model).toHaveAttribute("aria-pressed", "true");
-    const tokenLabel = await model.getAttribute("aria-label");
+    await expect(model).toHaveAttribute("aria-label", "fixture-fast: 601.80K, 33.3%");
     const requests = card.getByRole("button", { name: "请求数", exact: true });
     await requests.click();
     await expect(requests).toHaveAttribute("aria-pressed", "true");
-    await expect(model).not.toHaveAttribute("aria-label", tokenLabel!);
+    await expect(model).toHaveAttribute("aria-label", "fixture-fast: 1344, 33.3%");
     await waitForLines(card, 3);
     const range = card.locator("#usage-chart-visible-range");
+    await expect(range).toContainText("11/01 00:00 – 11/07 23:00");
     const fullRange = await range.innerText();
     const chart = card.locator('[data-slot="chart"]');
     await chart.hover();
@@ -270,10 +271,21 @@ for (const theme of ["iris", "graphite"]) {
     await reset.click();
     await expect(range).toHaveText(fullRange);
     await expect(reset).toHaveCount(0);
+    const total = card.getByRole("button", { name: "全部模型", exact: true });
+    await model.click();
+    await total.click();
     await card.getByRole("button", { name: "按天", exact: true }).click();
     await expect.poll(() => queries.some((query) => query.bucket === 86400 && query.points === 7)).toBe(true);
+    await expect(range).toContainText("11/01 – 11/07");
+    await expect(requests).toHaveAttribute("aria-pressed", "true");
+    await expect(model).toHaveAttribute("aria-pressed", "false");
+    await expect(total).toHaveAttribute("aria-pressed", "true");
     await card.getByRole("button", { name: "按小时", exact: true }).click();
     await expect(card.getByRole("button", { name: "按小时", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(range).toHaveText(fullRange);
+    await expect(requests).toHaveAttribute("aria-pressed", "true");
+    await expect(model).toHaveAttribute("aria-pressed", "false");
+    await expect(total).toHaveAttribute("aria-pressed", "true");
     await expect(card.getByText("正在更新曲线", { exact: true })).toHaveCount(0);
     for (const width of [1100, 390]) {
       await page.setViewportSize({ width, height: 1000 });

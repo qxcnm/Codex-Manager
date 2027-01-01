@@ -2,6 +2,11 @@
 
 import { formatCompactNumber } from "@/lib/utils/usage";
 
+const tokenAmountFormatter = new Intl.NumberFormat("zh-CN", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 export function formatPercent(value: number | null | undefined): string {
   return value == null ? "--" : `${Math.max(0, Math.round(value))}%`;
 }
@@ -9,12 +14,7 @@ export function formatPercent(value: number | null | undefined): string {
 export function formatCompactTokenAmount(value: number | null | undefined): string {
   const normalized =
     typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
-  if (normalized < 1000) {
-    return normalized.toLocaleString("zh-CN", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  }
+  if (normalized < 1000) return tokenAmountFormatter.format(normalized);
   return formatCompactNumber(normalized, "0.00", 2, true);
 }
 

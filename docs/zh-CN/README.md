@@ -261,6 +261,7 @@ PatewayAI 专注于官方高质量模型 API 中继，完整支持 Claude、Code
 - 本地网关：为 Codex CLI、Gemini CLI、Claude Code 和第三方工具提供统一 OpenAI 兼容入口；Gemini 请求可转发到 `/v1/responses`，并兼容 SSE、tools、MCP、skill、请求总超时与流式空闲超时等调用链路
 - Codex 网关保留图文混合指令和显式指定的 `prompt_cache_options.ttl`（`30m` 或 `12h`）。WebSocket 续接 ID 失效时，可用完整历史恢复会话。上游明确因工作区策略或支出超限拒绝请求时，网关停止重试。
 - 图片生成：默认按官方 Codex 行为为 `/v1/responses` 自动注入 `image_generation` tool，并支持显式 tool 透传、`/v1/images/generations` 与 `/v1/images/edits` 兼容入口；Images API 兼容入口默认主模型为 `gpt-6-luna`，默认图片工具模型仍为 `gpt-image-2`，并可显式选择两个 Image 2.5 变体
+- 管理员在首页切换「按天」和「按小时」时，图表会重置缩放，保留所选指标、「全部模型」开关状态和手动选中且仍有数据的模型。
 
 ## 截图
 
