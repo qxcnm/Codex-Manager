@@ -1,5 +1,6 @@
 //! Authoritative API-key secrets, quotas and atomic profile mutations.
 use crate::{ApiKeyRecord, ApiKeysRepository, UsersRepository};
+use codexmanager_core::storage::ApiKeyQuotaOverviewStats;
 use sea_orm::{entity::prelude::*, ActiveModelTrait, Set, TransactionTrait};
 
 pub(crate) mod secrets {
@@ -216,6 +217,50 @@ impl ApiKeyDetailsRepository {
             .one(db)
             .await?
             .map(|row| row.key_value))
+    }
+
+    pub async fn quota_overview_stats(
+        db: &impl ConnectionTrait,
+    ) -> Result<ApiKeyQuotaOverviewStats, DbErr> {
+        use crate::api_keys::{Column, Entity};
+        use sea_orm::{JoinType, QueryOrder, QuerySelect};
+        use std::collections::HashMap;
+
+        let quota_key = quotas::Entity::belongs_to(Entity)
+            .from(quotas::Column::KeyId)
+            .to(Column::Id);
+        let keys = Entity::find()
+            .select_only()
+            .column(Column::Id)
+            .column(quotas::Column::QuotaLimitTokens)
+            .join_rev(JoinType::LeftJoin, quota_key.into())
+            .order_by_desc(Column::CreatedAt)
+            .order_by_asc(Column::Id)
+            .into_tuple::<(String, Option<i64>)>()
+            .all(db)
+            .await?;
+        let usage = Self::usage_by_key(db, None, None)
+            .await?
+            .into_iter()
+            .map(|row| (row.key_id, (row.total_tokens, row.estimated_cost_usd)))
+            .collect::<HashMap<_, _>>();
+        let mut stats = ApiKeyQuotaOverviewStats {
+            key_count: keys.len() as i64,
+            ..Default::default()
+        };
+        for (id, limit) in keys {
+            let (used, cost) = usage.get(&id).copied().unwrap_or_default();
+            stats.total_used_tokens = stats.total_used_tokens.saturating_add(used);
+            stats.estimated_cost_usd += cost.max(0.0);
+            if let Some(limit) = limit.filter(|limit| *limit > 0) {
+                stats.limited_key_count += 1;
+                stats.total_limit_tokens = stats.total_limit_tokens.saturating_add(limit);
+                stats.total_remaining_tokens = stats
+                    .total_remaining_tokens
+                    .saturating_add(limit.saturating_sub(used).max(0));
+            }
+        }
+        Ok(stats)
     }
 
     pub async fn quota(db: &impl ConnectionTrait, id: &str) -> Result<Option<i64>, DbErr> {

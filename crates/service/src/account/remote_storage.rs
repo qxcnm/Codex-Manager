@@ -1702,42 +1702,11 @@ impl AccountStorage<'_> {
             return self.0.api_key_quota_overview_stats();
         }
         seaorm_block_on(move |s| async move {
-            use codexmanager_storage_seaorm::{ApiKeyDetailsRepository, ApiKeysRepository};
-            let db = s.connection();
-            let keys = ApiKeysRepository::list(db)
-                .await
-                .map_err(|e| e.to_string())?;
-            let usage = ApiKeyDetailsRepository::usage_by_key(db, None, None)
-                .await
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .map(|u| (u.key_id.clone(), u))
-                .collect::<HashMap<_, _>>();
-            let mut out = ApiKeyQuotaOverviewStats {
-                key_count: keys.len() as i64,
-                ..Default::default()
-            };
-            for key in keys {
-                let used = ApiKeyDetailsRepository::token_usage(db, &key.id)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                out.total_used_tokens = out.total_used_tokens.saturating_add(used);
-                if let Some(u) = usage.get(&key.id) {
-                    out.estimated_cost_usd += u.estimated_cost_usd.max(0.);
-                }
-                if let Some(limit) = ApiKeyDetailsRepository::quota(db, &key.id)
-                    .await
-                    .map_err(|e| e.to_string())?
-                    .filter(|n| *n > 0)
-                {
-                    out.limited_key_count += 1;
-                    out.total_limit_tokens = out.total_limit_tokens.saturating_add(limit);
-                    out.total_remaining_tokens = out
-                        .total_remaining_tokens
-                        .saturating_add(limit.saturating_sub(used).max(0));
-                }
-            }
-            Ok(out)
+            codexmanager_storage_seaorm::ApiKeyDetailsRepository::quota_overview_stats(
+                s.connection(),
+            )
+            .await
+            .map_err(|error| error.to_string())
         })
         .map_err(storage_error)
     }

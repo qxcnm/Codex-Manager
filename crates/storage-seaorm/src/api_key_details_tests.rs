@@ -2,10 +2,9 @@ use super::*;
 use crate::{RequestTokenStatRecord, RequestTokenStatsRepository, SeaOrmStorage};
 use codexmanager_core::storage::StorageBackendKind;
 
-pub(crate) async fn exercise(db: &DatabaseConnection, suffix: &str, stamp: i64) {
-    let id = format!("api-details-{suffix}");
-    let key = ApiKeyRecord {
-        id: id.clone(),
+fn fixture_key(suffix: &str, stamp: i64) -> ApiKeyRecord {
+    ApiKeyRecord {
+        id: format!("api-details-{suffix}"),
         name: Some("original".into()),
         model_slug: Some("gpt-test".into()),
         reasoning_effort: None,
@@ -23,7 +22,12 @@ pub(crate) async fn exercise(db: &DatabaseConnection, suffix: &str, stamp: i64) 
         status: "active".into(),
         created_at: stamp,
         last_used_at: None,
-    };
+    }
+}
+
+pub(crate) async fn exercise(db: &DatabaseConnection, suffix: &str, stamp: i64) {
+    let key = fixture_key(suffix, stamp);
+    let id = key.id.clone();
     ApiKeyDetailsRepository::create(db, key.clone(), "fixture-secret".into(), Some(100))
         .await
         .expect("atomic create");
@@ -93,9 +97,14 @@ pub(crate) async fn exercise(db: &DatabaseConnection, suffix: &str, stamp: i64) 
     );
     assert_eq!(ApiKeyDetailsRepository::quota(db, &id).await.unwrap(), None);
 
+    record_usage_with_rollups(db, &id, stamp).await;
+    assert_usage_and_delete(db, id, stamp).await;
+}
+
+async fn record_usage_with_rollups(db: &DatabaseConnection, id: &str, stamp: i64) {
     let stat = RequestTokenStatRecord {
         request_log_id: stamp,
-        key_id: Some(id.clone()),
+        key_id: Some(id.to_owned()),
         account_id: None,
         model: Some("gpt-test".into()),
         actual_source_kind: None,
@@ -122,7 +131,7 @@ pub(crate) async fn exercise(db: &DatabaseConnection, suffix: &str, stamp: i64) 
     crate::api_key_rollups::hourly::ActiveModel {
         bucket_start: Set(stamp),
         bucket_end: Set(stamp + 3600),
-        key_id: Set(id.clone()),
+        key_id: Set(id.to_owned()),
         account_id: Set(String::new()),
         model: Set("gpt-test".into()),
         actual_source_kind: Set(String::new()),
@@ -143,7 +152,7 @@ pub(crate) async fn exercise(db: &DatabaseConnection, suffix: &str, stamp: i64) 
     .await
     .unwrap();
     crate::api_key_rollups::legacy::ActiveModel {
-        key_id: Set(id.clone()),
+        key_id: Set(id.to_owned()),
         account_id: Set(String::new()),
         model: Set("gpt-test".into()),
         input_tokens: Set(8),
@@ -158,6 +167,9 @@ pub(crate) async fn exercise(db: &DatabaseConnection, suffix: &str, stamp: i64) 
     .insert(db)
     .await
     .unwrap();
+}
+
+async fn assert_usage_and_delete(db: &DatabaseConnection, id: String, stamp: i64) {
     assert_eq!(
         ApiKeyDetailsRepository::token_usage(db, &id).await.unwrap(),
         70
@@ -205,4 +217,55 @@ async fn atomic_api_keys_preserve_secrets_quotas_and_archived_accounting() {
         .unwrap();
     storage.migrate().await.unwrap();
     exercise(storage.connection(), "sqlite", 1000).await;
+}
+
+#[tokio::test]
+async fn quota_overview_counts_only_current_keys_and_clamps_each_remaining_limit() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let storage = SeaOrmStorage::connect(StorageBackendKind::Sqlite, "sqlite::memory:")
+        .await
+        .unwrap();
+    storage.migrate().await.unwrap();
+    let db = storage.connection();
+    for (suffix, stamp, limit) in [
+        ("limited", 1000, Some(100)),
+        ("over", 2000, Some(50)),
+        ("idle", 3000, Some(200)),
+        ("unlimited", 4000, None),
+        ("deleted", 5000, Some(150)),
+    ] {
+        let key = fixture_key(suffix, stamp);
+        let id = key.id.clone();
+        ApiKeyDetailsRepository::create(db, key, "fixture-secret".into(), limit)
+            .await
+            .unwrap();
+        if suffix != "idle" {
+            record_usage_with_rollups(db, &id, stamp).await;
+        }
+        if suffix == "deleted" {
+            ApiKeyDetailsRepository::delete(db, &id).await.unwrap();
+        }
+    }
+    let queries = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&queries);
+    let mut measured = db.clone();
+    measured.set_metric_callback(move |_| {
+        count.fetch_add(1, Ordering::Relaxed);
+    });
+    let stats = ApiKeyDetailsRepository::quota_overview_stats(&measured)
+        .await
+        .unwrap();
+    let query_count = queries.load(Ordering::Relaxed);
+    assert!(
+        (1..=2).contains(&query_count),
+        "expected at most two queries, got {query_count}"
+    );
+    assert_eq!(stats.key_count, 4);
+    assert_eq!(stats.limited_key_count, 3);
+    assert_eq!(stats.total_limit_tokens, 350);
+    assert_eq!(stats.total_used_tokens, 210);
+    assert_eq!(stats.total_remaining_tokens, 230);
+    assert!((stats.estimated_cost_usd - 1.8).abs() < 0.00001);
 }
