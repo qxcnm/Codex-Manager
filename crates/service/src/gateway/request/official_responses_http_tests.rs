@@ -193,3 +193,28 @@ fn codex_http_rules_promote_and_fill_standard_responses_defaults() {
         Some("install-1")
     );
 }
+
+#[test]
+fn client_installation_id_is_only_filled_when_missing() {
+    let turn_metadata = r#"{"installation_id":"install-client"}"#;
+    for (sent, expected) in [
+        (json!("install-client"), "install-client"),
+        (json!(" "), "install-gateway"),
+        (Value::Null, "install-gateway"),
+    ] {
+        let mut body = json!({"input":[], "client_metadata":{
+            "x-codex-installation-id":sent, "x-codex-turn-metadata":turn_metadata
+        }});
+        apply_codex_http_request_rules(
+            "/v1/responses",
+            body.as_object_mut().unwrap(),
+            false,
+            None,
+            false,
+            Some("install-gateway"),
+        );
+        let metadata = &body["client_metadata"];
+        assert_eq!(metadata["x-codex-installation-id"], expected);
+        assert_eq!(metadata["x-codex-turn-metadata"], turn_metadata);
+    }
+}

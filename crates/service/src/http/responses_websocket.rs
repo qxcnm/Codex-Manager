@@ -2288,6 +2288,11 @@ fn resolve_ws_reasoning_source_for_log(
 fn merge_metadata_value(mapped: &mut HashMap<String, String>, client_metadata: Option<Value>) {
     if let Some(Value::Object(object)) = client_metadata {
         for (key, value) in object {
+            if key == "x-codex-installation-id"
+                && !value.as_str().is_some_and(|id| !id.trim().is_empty())
+            {
+                continue;
+            }
             if let Some(value) = value.as_str() {
                 mapped.insert(key, value.to_string());
             } else if let Some(value) = value.as_i64() {
@@ -2318,8 +2323,9 @@ fn merge_client_metadata(
     incoming_headers: &crate::gateway::IncomingHeaderSnapshot,
 ) -> Option<Value> {
     let mut mapped = HashMap::new();
-    merge_metadata_value(&mut mapped, client_metadata);
+    // The rewrite ran without client metadata, so it only holds gateway defaults.
     merge_metadata_value(&mut mapped, rewritten_metadata);
+    merge_metadata_value(&mut mapped, client_metadata);
     insert_header_metadata(
         &mut mapped,
         X_CODEX_TURN_METADATA_HEADER,

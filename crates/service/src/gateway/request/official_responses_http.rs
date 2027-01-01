@@ -117,10 +117,12 @@ fn ensure_client_metadata_installation_id(
     let Some(client_metadata_obj) = client_metadata.as_object_mut() else {
         return false;
     };
+    // Native Codex sends its own ID here and repeats it inside
+    // `x-codex-turn-metadata`. Replacing only this copy makes the two disagree.
     if client_metadata_obj
         .get(INSTALLATION_ID_KEY)
         .and_then(Value::as_str)
-        == Some(installation_id)
+        .is_some_and(|value| !value.trim().is_empty())
     {
         return false;
     }
