@@ -2288,6 +2288,11 @@ fn resolve_ws_reasoning_source_for_log(
 fn merge_metadata_value(mapped: &mut HashMap<String, String>, client_metadata: Option<Value>) {
     if let Some(Value::Object(object)) = client_metadata {
         for (key, value) in object {
+            if key == "x-codex-installation-id"
+                && !value.as_str().is_some_and(|id| !id.trim().is_empty())
+            {
+                continue;
+            }
             if let Some(value) = value.as_str() {
                 mapped.insert(key, value.to_string());
             } else if let Some(value) = value.as_i64() {

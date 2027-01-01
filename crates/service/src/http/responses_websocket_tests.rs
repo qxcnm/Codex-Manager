@@ -1723,7 +1723,21 @@ fn websocket_frame_merges_header_metadata_into_client_metadata() {
         value["client_metadata"]["x-codex-parent-thread-id"],
         "parent-thread-1"
     );
-    assert!(value["client_metadata"]["x-codex-installation-id"].is_string());
+    let fallback = &value["client_metadata"]["x-codex-installation-id"];
+    assert!(fallback.as_str().is_some_and(|id| !id.trim().is_empty()));
+    let mut mismatches = Vec::new();
+    for sent in [json!(""), json!(" "), json!(false), json!(7), Value::Null] {
+        let frame = json!({
+            "type": "response.create", "model": "gpt-5.4", "input": "hello",
+            "client_metadata": {"x-codex-installation-id": sent}
+        });
+        let prepared = rewrite_client_frame(&frame.to_string(), &context).expect("rewrite frame");
+        let upstream: Value = serde_json::from_str(&prepared.text).expect("parse frame");
+        if &upstream["client_metadata"]["x-codex-installation-id"] != fallback {
+            mismatches.push(sent);
+        }
+    }
+    assert!(mismatches.is_empty(), "ignored fallback for {mismatches:?}");
 }
 
 #[test]
